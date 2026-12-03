@@ -1,4 +1,5 @@
 import SwiftUI
+import AIUsageCore
 
 enum Theme {
     static let claudeAccent = Color(red: 0.878, green: 0.478, blue: 0.373) // #E07A5F
