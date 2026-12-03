@@ -150,7 +150,7 @@ final class ModelTests: XCTestCase {
     func testNotchLayoutCalculatorCoexistenceAndFrames() {
         XCTAssertEqual(
             NotchLayoutCalculator.resolveEffectivePlacement(preference: .auto, peerRunning: false, defaultPairedSide: .left),
-            .wrap
+            .full
         )
         XCTAssertEqual(
             NotchLayoutCalculator.resolveEffectivePlacement(preference: .auto, peerRunning: true, defaultPairedSide: .left),
@@ -172,8 +172,8 @@ final class ModelTests: XCTestCase {
             leftWidth: 120,
             rightWidth: 0
         )
-        XCTAssertEqual(leftFrame, CGRect(x: 662, y: 1131, width: 142, height: 38))
-        XCTAssertEqual(leftFrame.maxX, 804) // 790 + 14 seam overlap
+        XCTAssertEqual(leftFrame, CGRect(x: 784, y: 1101, width: 116, height: 38))
+        XCTAssertEqual(leftFrame.minX + 6, geometry.notchRect.minX) // Zero left spill
 
         let rightFrame = NotchLayoutCalculator.collapsedFrame(
             geometry: geometry,
@@ -181,9 +181,17 @@ final class ModelTests: XCTestCase {
             leftWidth: 0,
             rightWidth: 80
         )
-        XCTAssertEqual(rightFrame, CGRect(x: 996, y: 1131, width: 102, height: 38))
-        XCTAssertEqual(rightFrame.minX, 996) // 1010 - 14 seam overlap
-        XCTAssertLessThan(leftFrame.maxX, rightFrame.minX) // Zero overlap between paired apps
+        XCTAssertEqual(rightFrame, CGRect(x: 900, y: 1101, width: 116, height: 38))
+        XCTAssertEqual(leftFrame.maxX, rightFrame.minX) // Exact half-notch split at x = 900
+        XCTAssertEqual(rightFrame.maxX - 6, geometry.notchRect.maxX) // Zero right spill
+
+        let fullFrame = NotchLayoutCalculator.collapsedFrame(
+            geometry: geometry,
+            placement: .full,
+            leftWidth: 0,
+            rightWidth: 0
+        )
+        XCTAssertEqual(fullFrame, CGRect(x: 784, y: 1101, width: 232, height: 38))
 
         let wrapFrame = NotchLayoutCalculator.collapsedFrame(
             geometry: geometry,
@@ -191,19 +199,7 @@ final class ModelTests: XCTestCase {
             leftWidth: 70,
             rightWidth: 90
         )
-        XCTAssertEqual(wrapFrame, CGRect(x: 712, y: 1131, width: 396, height: 38))
-
-        let hoveredLeft = NotchLayoutCalculator.collapsedFrame(
-            geometry: geometry,
-            placement: .left,
-            leftWidth: 120,
-            rightWidth: 0,
-            extraHeight: 5,
-            extraOuterWidth: 6
-        )
-        XCTAssertEqual(hoveredLeft, CGRect(x: 656, y: 1126, width: 148, height: 43))
-        XCTAssertEqual(hoveredLeft.maxY, 1169)
-        XCTAssertEqual(hoveredLeft.maxX, 804)
+        XCTAssertEqual(wrapFrame, CGRect(x: 706, y: 1125, width: 408, height: 44))
 
         let expanded = NotchLayoutCalculator.expandedFrame(
             geometry: geometry,

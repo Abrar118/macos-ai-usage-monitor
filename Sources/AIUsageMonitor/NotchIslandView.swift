@@ -73,9 +73,14 @@ struct ExpandedContentHeightKey: PreferenceKey {
 struct NotchIslandView: View {
     @ObservedObject var vm: UsageViewModel
     @ObservedObject var controller: NotchIslandController
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var isPressed: Bool = false
 
     static let concaveShoulder: CGFloat = 8
     static let seamOverlap: CGFloat = 14
+    static let chinHeight: CGFloat = 24
+    static let topOverlap: CGFloat = 8
+    static let scaleMargin: CGFloat = 6
     static let expandedContentWidth: CGFloat = 400
     static let shadowMargin: CGFloat = 16
 
@@ -90,111 +95,193 @@ struct NotchIslandView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .preferredColorScheme(.dark)
     }
 
     @ViewBuilder
     private var collapsedView: some View {
         let placement = controller.effectivePlacement
         let hovered = controller.isHovered
-        let h = max(28, controller.notchHeight) + (hovered ? 4 : 0)
-        let outerPad = Self.concaveShoulder + (hovered ? 5 : 0)
-        let bottomRadius: CGFloat = hovered ? 14 : 11
+        let notchW = max(140, controller.notchWidth)
+        let leftHalf = floor(notchW / 2)
+        let rightHalf = notchW - leftHalf
+        let chinH = Self.topOverlap + Self.chinHeight
+        let washOpacity = hovered ? 0.08 : 0.0
+        let hairlineOpacity = hovered ? 0.22 : 0.08
 
-        let fillGradient = LinearGradient(
-            stops: [
-                .init(color: .black, location: 0.0),
-                .init(color: .black, location: 0.45),
-                .init(color: hovered ? Color(red: 0.086, green: 0.098, blue: 0.137) : .black, location: 1.0),
-            ],
-            startPoint: .top,
-            endPoint: .bottom
-        )
+        let scaleFactor: CGFloat = {
+            if isPressed { return 0.97 }
+            if hovered { return (placement == .left || placement == .right) ? 1.045 : 1.035 }
+            return 1.0
+        }()
 
-        let hoverStroke = LinearGradient(
-            colors: [
-                Theme.claudeAccent.opacity(0.88),
-                Theme.agyAccent.opacity(0.88),
-            ],
-            startPoint: .leading,
-            endPoint: .trailing
-        )
+        let scaleAnchor: UnitPoint = {
+            switch placement {
+            case .left: return .topTrailing
+            case .right: return .topLeading
+            case .full, .auto, .wrap: return .top
+            }
+        }()
 
         Group {
             switch placement {
             case .left:
-                let shape = NotchIslandShape(tl: Self.concaveShoulder, tr: 0, bl: bottomRadius, br: 0)
-                HStack(spacing: 0) {
-                    Spacer().frame(width: outerPad)
-                    pairedWingContent
-                        .scaleEffect(hovered ? 1.05 : 1.0)
-                        .background(widthReader(key: LeftWingWidthKey.self))
-                    Spacer().frame(width: Self.seamOverlap)
+                let shape = NotchIslandShape(tl: 0, tr: 0, bl: 11, br: 0)
+                ZStack(alignment: .bottom) {
+                    shape.fill(Color.black)
+                    shape.fill(Color.white.opacity(washOpacity))
+                    halfNotchContent
+                        .padding(.top, Self.topOverlap)
+                        .frame(width: leftHalf, height: chinH)
                 }
-                .frame(height: h)
-                .background(shape.fill(fillGradient))
-                .overlay(
-                    shape.stroke(
-                        hovered ? AnyShapeStyle(hoverStroke) : AnyShapeStyle(Color.white.opacity(0.08)),
-                        lineWidth: hovered ? 1.25 : 0.75
-                    )
-                )
-                .shadow(color: hovered ? Theme.agyAccent.opacity(0.30) : .clear, radius: 6, x: 0, y: 2)
+                .frame(width: leftHalf, height: chinH)
+                .overlay(shape.stroke(Color.white.opacity(hairlineOpacity), lineWidth: 0.5))
+                .overlay(alignment: .trailing) {
+                    Rectangle()
+                        .fill(Color.white.opacity(0.14))
+                        .frame(width: 0.5, height: max(10, Self.chinHeight - 4))
+                        .padding(.top, Self.topOverlap)
+                }
+                .clipShape(shape)
+                .scaleEffect(scaleFactor, anchor: scaleAnchor)
+                .padding(.leading, Self.scaleMargin)
+                .padding(.bottom, Self.scaleMargin)
 
             case .right:
-                let shape = NotchIslandShape(tl: 0, tr: Self.concaveShoulder, bl: 0, br: bottomRadius)
-                HStack(spacing: 0) {
-                    Spacer().frame(width: Self.seamOverlap)
-                    pairedWingContent
-                        .scaleEffect(hovered ? 1.05 : 1.0)
-                        .background(widthReader(key: RightWingWidthKey.self))
-                    Spacer().frame(width: outerPad)
+                let shape = NotchIslandShape(tl: 0, tr: 0, bl: 0, br: 11)
+                ZStack(alignment: .bottom) {
+                    shape.fill(Color.black)
+                    shape.fill(Color.white.opacity(washOpacity))
+                    halfNotchContent
+                        .padding(.top, Self.topOverlap)
+                        .frame(width: rightHalf, height: chinH)
                 }
-                .frame(height: h)
-                .background(shape.fill(fillGradient))
-                .overlay(
-                    shape.stroke(
-                        hovered ? AnyShapeStyle(hoverStroke) : AnyShapeStyle(Color.white.opacity(0.08)),
-                        lineWidth: hovered ? 1.25 : 0.75
-                    )
-                )
-                .shadow(color: hovered ? Theme.agyAccent.opacity(0.30) : .clear, radius: 6, x: 0, y: 2)
+                .frame(width: rightHalf, height: chinH)
+                .overlay(shape.stroke(Color.white.opacity(hairlineOpacity), lineWidth: 0.5))
+                .overlay(alignment: .leading) {
+                    Rectangle()
+                        .fill(Color.white.opacity(0.14))
+                        .frame(width: 0.5, height: max(10, Self.chinHeight - 4))
+                        .padding(.top, Self.topOverlap)
+                }
+                .clipShape(shape)
+                .scaleEffect(scaleFactor, anchor: scaleAnchor)
+                .padding(.trailing, Self.scaleMargin)
+                .padding(.bottom, Self.scaleMargin)
 
-            case .wrap, .auto:
-                let shape = NotchIslandShape(tl: Self.concaveShoulder, tr: Self.concaveShoulder, bl: bottomRadius, br: bottomRadius)
+            case .full, .auto:
+                let shape = NotchIslandShape(tl: 0, tr: 0, bl: 12, br: 12)
+                ZStack(alignment: .bottom) {
+                    shape.fill(Color.black)
+                    shape.fill(Color.white.opacity(washOpacity))
+                    fullNotchContent
+                        .padding(.top, Self.topOverlap)
+                        .frame(width: notchW, height: chinH)
+                }
+                .frame(width: notchW, height: chinH)
+                .overlay(shape.stroke(Color.white.opacity(hairlineOpacity), lineWidth: 0.5))
+                .clipShape(shape)
+                .scaleEffect(scaleFactor, anchor: scaleAnchor)
+                .padding(.horizontal, Self.scaleMargin)
+                .padding(.bottom, Self.scaleMargin)
+
+            case .wrap:
+                let h = max(28, controller.notchHeight)
+                let shape = NotchIslandShape(tl: Self.concaveShoulder, tr: Self.concaveShoulder, bl: 11, br: 11)
                 HStack(spacing: 0) {
-                    Spacer().frame(width: outerPad)
+                    Spacer().frame(width: Self.concaveShoulder)
                     wrapLeftWing
                         .frame(minWidth: 44)
-                        .scaleEffect(hovered ? 1.05 : 1.0)
                         .background(widthReader(key: LeftWingWidthKey.self))
-                    Spacer().frame(width: controller.notchWidth)
+                    Spacer().frame(width: notchW)
                     wrapRightWing
                         .frame(minWidth: 44)
-                        .scaleEffect(hovered ? 1.05 : 1.0)
                         .background(widthReader(key: RightWingWidthKey.self))
-                    Spacer().frame(width: outerPad)
+                    Spacer().frame(width: Self.concaveShoulder)
                 }
                 .frame(height: h)
-                .background(shape.fill(fillGradient))
-                .overlay(
-                    shape.stroke(
-                        hovered ? AnyShapeStyle(hoverStroke) : AnyShapeStyle(Color.white.opacity(0.08)),
-                        lineWidth: hovered ? 1.25 : 0.75
-                    )
+                .background(
+                    ZStack {
+                        shape.fill(Color.black)
+                        shape.fill(Color.white.opacity(washOpacity))
+                    }
                 )
-                .shadow(color: hovered ? Theme.agyAccent.opacity(0.30) : .clear, radius: 6, x: 0, y: 2)
+                .overlay(shape.stroke(Color.white.opacity(hairlineOpacity), lineWidth: 0.5))
+                .clipShape(shape)
+                .scaleEffect(scaleFactor, anchor: scaleAnchor)
+                .padding(.horizontal, Self.scaleMargin)
+                .padding(.bottom, Self.scaleMargin)
             }
         }
-        .animation(.spring(response: 0.24, dampingFraction: 0.72), value: hovered)
+        .preferredColorScheme(.dark)
+        .animation(.spring(response: 0.30, dampingFraction: 0.68), value: hovered)
+        .animation(.easeOut(duration: 0.12), value: isPressed)
         .contentShape(Rectangle())
-        .onTapGesture {
-            controller.toggle()
-        }
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { _ in
+                    if !isPressed { isPressed = true }
+                }
+                .onEnded { _ in
+                    isPressed = false
+                    controller.toggle()
+                }
+        )
     }
 
-    private var pairedWingContent: some View {
+    private var halfNotchContent: some View {
         HStack(spacing: 6) {
+            if vm.showClaude {
+                let win = selectClaudePanelWindows(vm.claudeData, mode: vm.claudePanelWindow).first
+                HStack(spacing: 2.5) {
+                    Image(nsImage: RingRenderer.claudeIcon(size: 10))
+                    if let win {
+                        let val = shownPercent(remainingPct: win.remainingPct, usedPct: win.usedPct, mode: vm.displayMode)
+                        Text("\(val)%")
+                            .font(.system(size: 10.5, weight: .bold))
+                            .foregroundStyle(Theme.color(for: win.severity, in: .dark))
+                            .monospacedDigit()
+                    } else {
+                        Text(vm.claudeLoading ? "…" : (vm.claudeError != nil ? "!" : "—"))
+                            .font(.system(size: 10.5, weight: .bold))
+                            .foregroundStyle(vm.claudeError != nil ? Theme.critColor : .white.opacity(0.72))
+                    }
+                }
+            }
+
+            if vm.showAgy {
+                let bucket = selectAgyPanelBuckets(vm.agyData, mode: vm.agyPanelWindow).first?.bucket
+                HStack(spacing: 2.5) {
+                    Image(nsImage: RingRenderer.agyIcon(size: 10))
+                    if let bucket {
+                        let val = shownPercent(remainingPct: bucket.remainingPct, usedPct: bucket.usedPct, mode: vm.displayMode)
+                        Text("\(val)%")
+                            .font(.system(size: 10.5, weight: .bold))
+                            .foregroundStyle(Theme.color(for: bucket.severity, in: .dark))
+                            .monospacedDigit()
+                    } else {
+                        Text(vm.agyLoading ? "…" : (vm.agyError != nil ? "!" : "—"))
+                            .font(.system(size: 10.5, weight: .bold))
+                            .foregroundStyle(vm.agyError != nil ? Theme.critColor : .white.opacity(0.72))
+                    }
+                }
+            }
+
+            if vm.showAgents && !vm.agents.isEmpty {
+                let anyBusy = vm.agents.contains { $0.isBusy }
+                Circle()
+                    .fill(anyBusy ? Theme.okColor : Theme.agyAccent)
+                    .frame(width: 5, height: 5)
+            }
+
+            if !vm.showClaude && !vm.showAgy && (!vm.showAgents || vm.agents.isEmpty) {
+                Image(nsImage: RingRenderer.menuBarStatusIcon(severity: vm.overallSeverity, hasBusyAgents: false, size: 13))
+            }
+        }
+        .padding(.horizontal, 5)
+    }
+
+    private var fullNotchContent: some View {
+        HStack(spacing: 8) {
             if vm.showClaude {
                 claudeCompactBadge
             }
@@ -249,15 +336,15 @@ struct NotchIslandView: View {
             Image(nsImage: RingRenderer.claudeIcon(size: 11))
             if let win = primary {
                 let val = shownPercent(remainingPct: win.remainingPct, usedPct: win.usedPct, mode: vm.displayMode)
-                Image(nsImage: RingRenderer.ringImage(percent: val, severity: win.severity, size: 12))
+                Image(nsImage: RingRenderer.ringImage(percent: val, severity: win.severity, size: 11))
                 Text("\(val)%")
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.system(size: 10.5, weight: .bold))
                     .foregroundStyle(.white.opacity(0.92))
                     .monospacedDigit()
             } else {
-                Image(nsImage: RingRenderer.ringImage(percent: 0, severity: vm.claudeError != nil ? .crit : .muted, size: 12))
+                Image(nsImage: RingRenderer.ringImage(percent: 0, severity: vm.claudeError != nil ? .crit : .muted, size: 11))
                 Text(vm.claudeLoading ? "…" : (vm.claudeError != nil ? "!" : "—"))
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.system(size: 10.5, weight: .bold))
                     .foregroundStyle(.white.opacity(0.78))
             }
         }
@@ -271,15 +358,15 @@ struct NotchIslandView: View {
             Image(nsImage: RingRenderer.agyIcon(size: 11))
             if let b = primary {
                 let val = shownPercent(remainingPct: b.remainingPct, usedPct: b.usedPct, mode: vm.displayMode)
-                Image(nsImage: RingRenderer.ringImage(percent: val, severity: b.severity, size: 12))
+                Image(nsImage: RingRenderer.ringImage(percent: val, severity: b.severity, size: 11))
                 Text("\(val)%")
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.system(size: 10.5, weight: .bold))
                     .foregroundStyle(.white.opacity(0.92))
                     .monospacedDigit()
             } else {
-                Image(nsImage: RingRenderer.ringImage(percent: 0, severity: vm.agyError != nil ? .crit : .muted, size: 12))
+                Image(nsImage: RingRenderer.ringImage(percent: 0, severity: vm.agyError != nil ? .crit : .muted, size: 11))
                 Text(vm.agyLoading ? "…" : (vm.agyError != nil ? "!" : "—"))
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.system(size: 10.5, weight: .bold))
                     .foregroundStyle(.white.opacity(0.78))
             }
         }
@@ -300,8 +387,24 @@ struct NotchIslandView: View {
     }
 
     private var expandedView: some View {
-        let shape = NotchIslandShape(tl: 10, tr: 10, bl: 22, br: 22)
+        let shape = NotchIslandShape(tl: 10, tr: 10, bl: 24, br: 24)
         let notchH = max(28, controller.notchHeight)
+
+        let glassTint = colorScheme == .dark
+            ? Color(red: 0.075, green: 0.082, blue: 0.114).opacity(0.54)
+            : Color.white.opacity(0.52)
+
+        let rimGradient = LinearGradient(
+            colors: colorScheme == .dark
+                ? [Color.white.opacity(0.24), Color.white.opacity(0.08)]
+                : [Color.white.opacity(0.92), Color.black.opacity(0.12)],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+
+        let dropShadow = colorScheme == .dark
+            ? Color.black.opacity(0.50)
+            : Color.black.opacity(0.20)
 
         return VStack(spacing: 0) {
             Color.clear
@@ -320,24 +423,27 @@ struct NotchIslandView: View {
         }
         .frame(width: Self.expandedContentWidth)
         .background(
-            shape.fill(
-                LinearGradient(
-                    stops: [
-                        .init(color: .black, location: 0.0),
-                        .init(color: .black, location: 0.14),
-                        .init(color: Color(red: 0.039, green: 0.043, blue: 0.059), location: 0.30),
-                        .init(color: Color(red: 0.039, green: 0.043, blue: 0.059), location: 1.0),
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-            )
+            ZStack(alignment: .top) {
+                GlassBlurView(material: .popover, blendingMode: .behindWindow)
+                glassTint
+                VStack(spacing: 0) {
+                    LinearGradient(
+                        stops: [
+                            .init(color: .black, location: 0.0),
+                            .init(color: .black.opacity(0.92), location: 0.72),
+                            .init(color: .clear, location: 1.0),
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .frame(height: notchH + 10)
+                    Spacer(minLength: 0)
+                }
+            }
         )
-        .overlay(
-            shape.stroke(Color.white.opacity(0.11), lineWidth: 1)
-        )
+        .overlay(shape.stroke(rimGradient, lineWidth: 0.9))
         .clipShape(shape)
-        .shadow(color: .black.opacity(0.55), radius: 14, x: 0, y: 6)
+        .shadow(color: dropShadow, radius: 18, x: 0, y: 8)
         .padding(.horizontal, Self.shadowMargin)
         .padding(.bottom, Self.shadowMargin)
     }

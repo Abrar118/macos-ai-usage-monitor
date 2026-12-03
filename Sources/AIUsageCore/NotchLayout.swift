@@ -5,14 +5,16 @@ public enum NotchPlacement: String, CaseIterable, Sendable {
     case auto
     case left
     case right
+    case full
     case wrap
 
     public var displayName: String {
         switch self {
-        case .auto: return "Auto (Coexist)"
-        case .left: return "Left of Notch"
-        case .right: return "Right of Notch"
-        case .wrap: return "Wrap Both Sides"
+        case .auto: return "Auto (Split Notch)"
+        case .left: return "Left Half of Notch"
+        case .right: return "Right Half of Notch"
+        case .full: return "Full Notch Width"
+        case .wrap: return "Side Wings (Wrap Notch)"
         }
     }
 }
@@ -34,7 +36,7 @@ public enum NotchLayoutCalculator {
         defaultPairedSide: NotchPlacement
     ) -> NotchPlacement {
         guard preference == .auto else { return preference }
-        return peerRunning ? defaultPairedSide : .wrap
+        return peerRunning ? defaultPairedSide : .full
     }
 
     public static func collapsedFrame(
@@ -44,31 +46,47 @@ public enum NotchLayoutCalculator {
         rightWidth: CGFloat,
         concaveShoulder: CGFloat = 8,
         seamOverlap: CGFloat = 14,
-        extraHeight: CGFloat = 0,
-        extraOuterWidth: CGFloat = 0
+        chinHeight: CGFloat = 24,
+        topOverlap: CGFloat = 8,
+        scaleMargin: CGFloat = 6
     ) -> CGRect {
-        let effective = placement == .auto ? .wrap : placement
-        let height = geometry.notchRect.height + extraHeight
-        let y = geometry.screenFrame.maxY - height
+        let effective = placement == .auto ? .full : placement
+        let leftHalf = floor(geometry.notchRect.width / 2)
+        let rightHalf = geometry.notchRect.width - leftHalf
+        let chinTotalH = topOverlap + chinHeight
 
         switch effective {
         case .left:
-            let wing = max(60, leftWidth)
-            let width = wing + concaveShoulder + seamOverlap + extraOuterWidth
-            let x = geometry.notchRect.minX - (width - seamOverlap)
-            return CGRect(x: x, y: y, width: width, height: height)
+            return CGRect(
+                x: geometry.notchRect.minX - scaleMargin,
+                y: geometry.notchRect.minY - chinHeight - scaleMargin,
+                width: leftHalf + scaleMargin,
+                height: chinTotalH + scaleMargin
+            )
 
         case .right:
-            let wing = max(60, rightWidth)
-            let width = wing + concaveShoulder + seamOverlap + extraOuterWidth
-            let x = geometry.notchRect.maxX - seamOverlap
-            return CGRect(x: x, y: y, width: width, height: height)
+            return CGRect(
+                x: geometry.notchRect.minX + leftHalf,
+                y: geometry.notchRect.minY - chinHeight - scaleMargin,
+                width: rightHalf + scaleMargin,
+                height: chinTotalH + scaleMargin
+            )
 
-        case .wrap, .auto:
+        case .full, .auto:
+            return CGRect(
+                x: geometry.notchRect.minX - scaleMargin,
+                y: geometry.notchRect.minY - chinHeight - scaleMargin,
+                width: geometry.notchRect.width + scaleMargin * 2,
+                height: chinTotalH + scaleMargin
+            )
+
+        case .wrap:
             let l = max(44, leftWidth)
             let r = max(44, rightWidth)
-            let width = concaveShoulder + l + geometry.notchRect.width + r + concaveShoulder + extraOuterWidth * 2
-            let x = geometry.notchRect.minX - l - concaveShoulder - extraOuterWidth
+            let width = concaveShoulder + l + geometry.notchRect.width + r + concaveShoulder + scaleMargin * 2
+            let x = geometry.notchRect.minX - l - concaveShoulder - scaleMargin
+            let height = geometry.notchRect.height + scaleMargin
+            let y = geometry.screenFrame.maxY - height
             return CGRect(x: x, y: y, width: width, height: height)
         }
     }

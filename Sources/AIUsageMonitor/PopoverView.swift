@@ -146,6 +146,7 @@ struct PopoverView: View {
     @ObservedObject var vm: UsageViewModel
     var embeddedInIsland: Bool = false
     var onClose: (() -> Void)? = nil
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let content = VStack(alignment: .leading, spacing: 11) {
@@ -176,13 +177,19 @@ struct PopoverView: View {
         }
         .padding(14)
         .frame(width: 380)
-        .preferredColorScheme(.dark)
 
         if embeddedInIsland {
             content
         } else {
             content
-                .background(.ultraThinMaterial)
+                .background(
+                    ZStack {
+                        GlassBlurView(material: .popover, blendingMode: .behindWindow)
+                        (colorScheme == .dark
+                            ? Color.black.opacity(0.18)
+                            : Color.white.opacity(0.24))
+                    }
+                )
                 .onAppear { vm.onPopoverOpenChanged(true) }
                 .onDisappear { vm.onPopoverOpenChanged(false) }
         }
@@ -193,7 +200,11 @@ struct PopoverView: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 7) {
                     Circle()
-                        .fill(vm.hasAnyError ? Theme.warnColor : (vm.latestUpdatedAt != nil ? Theme.okColor : Theme.mutedColor))
+                        .fill(vm.hasAnyError
+                            ? Theme.color(for: .warn, in: colorScheme)
+                            : (vm.latestUpdatedAt != nil
+                                ? Theme.color(for: .ok, in: colorScheme)
+                                : Theme.color(for: .muted, in: colorScheme)))
                         .frame(width: 7, height: 7)
                     Text("AI Usage")
                         .font(.system(size: 14, weight: .bold))
@@ -211,10 +222,10 @@ struct PopoverView: View {
                 Image(systemName: "arrow.clockwise")
                     .font(.system(size: 12, weight: .semibold))
                     .frame(width: 26, height: 26)
-                    .background(Theme.chipFill, in: RoundedRectangle(cornerRadius: 7))
-                    .overlay(RoundedRectangle(cornerRadius: 7).stroke(Theme.cardBorder, lineWidth: 1))
+                    .background(Theme.chipFill(for: colorScheme), in: RoundedRectangle(cornerRadius: 7))
+                    .overlay(RoundedRectangle(cornerRadius: 7).stroke(Theme.cardBorder(for: colorScheme), lineWidth: 0.75))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(VorssaintButtonStyle(cornerRadius: 7))
             .help("Refresh now")
 
             if embeddedInIsland {
@@ -225,20 +236,20 @@ struct PopoverView: View {
                     Image(systemName: "gearshape")
                         .font(.system(size: 12, weight: .semibold))
                         .frame(width: 26, height: 26)
-                        .background(Theme.chipFill, in: RoundedRectangle(cornerRadius: 7))
-                        .overlay(RoundedRectangle(cornerRadius: 7).stroke(Theme.cardBorder, lineWidth: 1))
+                        .background(Theme.chipFill(for: colorScheme), in: RoundedRectangle(cornerRadius: 7))
+                        .overlay(RoundedRectangle(cornerRadius: 7).stroke(Theme.cardBorder(for: colorScheme), lineWidth: 0.75))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(VorssaintButtonStyle(cornerRadius: 7))
                 .help("Settings")
             } else {
                 SettingsLink {
                     Image(systemName: "gearshape")
                         .font(.system(size: 12, weight: .semibold))
                         .frame(width: 26, height: 26)
-                        .background(Theme.chipFill, in: RoundedRectangle(cornerRadius: 7))
-                        .overlay(RoundedRectangle(cornerRadius: 7).stroke(Theme.cardBorder, lineWidth: 1))
+                        .background(Theme.chipFill(for: colorScheme), in: RoundedRectangle(cornerRadius: 7))
+                        .overlay(RoundedRectangle(cornerRadius: 7).stroke(Theme.cardBorder(for: colorScheme), lineWidth: 0.75))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(VorssaintButtonStyle(cornerRadius: 7))
                 .simultaneousGesture(TapGesture().onEnded {
                     NSApp.activate(ignoringOtherApps: true)
                 })
@@ -252,10 +263,10 @@ struct PopoverView: View {
                     Image(systemName: "chevron.up")
                         .font(.system(size: 12, weight: .semibold))
                         .frame(width: 26, height: 26)
-                        .background(Theme.chipFill, in: RoundedRectangle(cornerRadius: 7))
-                        .overlay(RoundedRectangle(cornerRadius: 7).stroke(Theme.cardBorder, lineWidth: 1))
+                        .background(Theme.chipFill(for: colorScheme), in: RoundedRectangle(cornerRadius: 7))
+                        .overlay(RoundedRectangle(cornerRadius: 7).stroke(Theme.cardBorder(for: colorScheme), lineWidth: 0.75))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(VorssaintButtonStyle(cornerRadius: 7))
                 .help("Collapse")
             }
 
@@ -265,19 +276,20 @@ struct PopoverView: View {
                 Image(systemName: "power")
                     .font(.system(size: 12, weight: .semibold))
                     .frame(width: 26, height: 26)
-                    .background(Theme.chipFill, in: RoundedRectangle(cornerRadius: 7))
-                    .overlay(RoundedRectangle(cornerRadius: 7).stroke(Theme.cardBorder, lineWidth: 1))
+                    .background(Theme.chipFill(for: colorScheme), in: RoundedRectangle(cornerRadius: 7))
+                    .overlay(RoundedRectangle(cornerRadius: 7).stroke(Theme.cardBorder(for: colorScheme), lineWidth: 0.75))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(VorssaintButtonStyle(cornerRadius: 7))
             .help("Quit")
         }
     }
 
     private var claudeCard: some View {
-        CardBox {
+        let accent = Theme.claudeAccent(for: colorScheme)
+        return CardBox {
             HStack(spacing: 8) {
                 Circle()
-                    .fill(Theme.claudeAccent)
+                    .fill(accent)
                     .frame(width: 8, height: 8)
                 Text("Claude")
                     .font(.system(size: 13, weight: .bold))
@@ -285,9 +297,9 @@ struct PopoverView: View {
                 if let badge = vm.claudeData?.tierLabel ?? (vm.claudeLoading ? "SYNC" : nil) {
                     BadgePill(
                         text: badge,
-                        foreground: Theme.claudeBadgeText,
-                        background: Theme.claudeAccent.opacity(0.16),
-                        border: Theme.claudeAccent.opacity(0.30)
+                        foreground: Theme.claudeBadgeText(for: colorScheme),
+                        background: accent.opacity(colorScheme == .dark ? 0.16 : 0.12),
+                        border: accent.opacity(0.32)
                     )
                 }
             }
@@ -331,10 +343,11 @@ struct PopoverView: View {
     }
 
     private var agyCard: some View {
-        CardBox {
+        let accent = Theme.agyAccent(for: colorScheme)
+        return CardBox {
             HStack(spacing: 8) {
                 Circle()
-                    .fill(Theme.agyAccent)
+                    .fill(accent)
                     .frame(width: 8, height: 8)
                 Text("Antigravity")
                     .font(.system(size: 13, weight: .bold))
@@ -344,19 +357,19 @@ struct PopoverView: View {
                 } label: {
                     Text(vm.agyPanelWindow.agyChipLabel)
                         .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(.primary.opacity(0.82))
+                        .foregroundStyle(.primary.opacity(0.84))
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
-                        .background(Theme.chipFill, in: Capsule())
-                        .overlay(Capsule().stroke(Theme.cardBorder, lineWidth: 1))
+                        .background(Theme.chipFill(for: colorScheme), in: Capsule())
+                        .overlay(Capsule().stroke(Theme.cardBorder(for: colorScheme), lineWidth: 0.75))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(VorssaintButtonStyle(cornerRadius: 12))
 
                 BadgePill(
                     text: "AGY",
-                    foreground: Theme.agyBadgeText,
-                    background: Theme.agyAccent.opacity(0.16),
-                    border: Theme.agyAccent.opacity(0.30)
+                    foreground: Theme.agyBadgeText(for: colorScheme),
+                    background: accent.opacity(colorScheme == .dark ? 0.16 : 0.12),
+                    border: accent.opacity(0.32)
                 )
             }
 
@@ -405,20 +418,22 @@ struct PopoverView: View {
         let badgeText = vm.agents.isEmpty
             ? "0"
             : (busyCount > 0 ? "\(busyCount) active" : "\(vm.agents.count) idle")
+        let ok = Theme.color(for: .ok, in: colorScheme)
+        let agy = Theme.agyAccent(for: colorScheme)
 
         return CardBox {
             HStack(spacing: 8) {
                 Circle()
-                    .fill(busyCount > 0 ? Theme.okColor : Theme.agyAccent)
+                    .fill(busyCount > 0 ? ok : agy)
                     .frame(width: 8, height: 8)
                 Text("Running Agents")
                     .font(.system(size: 13, weight: .bold))
                 Spacer()
                 BadgePill(
                     text: badgeText,
-                    foreground: busyCount > 0 ? Theme.okColor : .secondary,
-                    background: busyCount > 0 ? Theme.okColor.opacity(0.16) : Theme.chipFill,
-                    border: busyCount > 0 ? Theme.okColor.opacity(0.30) : Theme.cardBorder
+                    foreground: busyCount > 0 ? ok : .secondary,
+                    background: busyCount > 0 ? ok.opacity(0.15) : Theme.chipFill(for: colorScheme),
+                    border: busyCount > 0 ? ok.opacity(0.32) : Theme.cardBorder(for: colorScheme)
                 )
             }
 
@@ -434,18 +449,19 @@ struct PopoverView: View {
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 7) {
                             Circle()
-                                .fill(agent.isBusy ? Theme.okColor : Theme.mutedColor)
+                                .fill(agent.isBusy ? ok : Theme.color(for: .muted, in: colorScheme))
                                 .frame(width: 7, height: 7)
                             Text(agent.project)
                                 .font(.system(size: 12, weight: .semibold))
                                 .lineLimit(1)
                             Spacer()
                             let isClaude = agent.provider == .claude
+                            let pillAccent = isClaude ? Theme.claudeAccent(for: colorScheme) : agy
                             BadgePill(
                                 text: "\(agent.provider.displayName) · \(agent.source)",
-                                foreground: isClaude ? Theme.claudeBadgeText : Theme.agyBadgeText,
-                                background: (isClaude ? Theme.claudeAccent : Theme.agyAccent).opacity(0.16),
-                                border: (isClaude ? Theme.claudeAccent : Theme.agyAccent).opacity(0.30)
+                                foreground: isClaude ? Theme.claudeBadgeText(for: colorScheme) : Theme.agyBadgeText(for: colorScheme),
+                                background: pillAccent.opacity(colorScheme == .dark ? 0.16 : 0.12),
+                                border: pillAccent.opacity(0.32)
                             )
                         }
                         let metaParts = [
@@ -474,10 +490,10 @@ struct PopoverView: View {
                     .font(.system(size: 11, weight: .semibold))
                     .padding(.horizontal, 10)
                     .padding(.vertical, 4)
-                    .background(Theme.chipFill, in: Capsule())
-                    .overlay(Capsule().stroke(Theme.cardBorder, lineWidth: 1))
+                    .background(Theme.chipFill(for: colorScheme), in: Capsule())
+                    .overlay(Capsule().stroke(Theme.cardBorder(for: colorScheme), lineWidth: 0.75))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(VorssaintButtonStyle(cornerRadius: 12))
 
             Spacer()
 
@@ -488,15 +504,16 @@ struct PopoverView: View {
                     .font(.system(size: 11, weight: .semibold))
                     .padding(.horizontal, 10)
                     .padding(.vertical, 4)
-                    .background(Theme.chipFill, in: Capsule())
-                    .overlay(Capsule().stroke(Theme.cardBorder, lineWidth: 1))
+                    .background(Theme.chipFill(for: colorScheme), in: Capsule())
+                    .overlay(Capsule().stroke(Theme.cardBorder(for: colorScheme), lineWidth: 0.75))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(VorssaintButtonStyle(cornerRadius: 12))
         }
     }
 }
 
 private struct CardBox<Content: View>: View {
+    @Environment(\.colorScheme) private var colorScheme
     @ViewBuilder let content: Content
 
     var body: some View {
@@ -505,8 +522,18 @@ private struct CardBox<Content: View>: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.cardFill, in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.cardBorder, lineWidth: 1))
+        .background(Theme.cardFill(for: colorScheme), in: RoundedRectangle(cornerRadius: 13))
+        .overlay(
+            RoundedRectangle(cornerRadius: 13)
+                .stroke(
+                    LinearGradient(
+                        colors: [Theme.cardHighlight(for: colorScheme), Theme.cardBorder(for: colorScheme)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    ),
+                    lineWidth: 0.75
+                )
+        )
     }
 }
 
@@ -523,25 +550,28 @@ private struct BadgePill: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 2)
             .background(background, in: Capsule())
-            .overlay(Capsule().stroke(border, lineWidth: 1))
+            .overlay(Capsule().stroke(border, lineWidth: 0.75))
     }
 }
 
 private struct ErrorBanner: View {
+    @Environment(\.colorScheme) private var colorScheme
     let text: String
 
     var body: some View {
+        let crit = Theme.color(for: .crit, in: colorScheme)
         Text(text)
             .font(.system(size: 11))
-            .foregroundStyle(Color(red: 0.988, green: 0.647, blue: 0.647))
+            .foregroundStyle(Theme.errorText(for: colorScheme))
             .padding(8)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.critColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.critColor.opacity(0.24), lineWidth: 1))
+            .background(crit.opacity(colorScheme == .dark ? 0.14 : 0.10), in: RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(crit.opacity(0.28), lineWidth: 0.75))
     }
 }
 
 private struct MetricBarRow: View {
+    @Environment(\.colorScheme) private var colorScheme
     let label: String
     let percent: Int
     let severity: Severity
@@ -552,6 +582,9 @@ private struct MetricBarRow: View {
     let now: Date
 
     var body: some View {
+        let sevColor = Theme.color(for: severity, in: colorScheme)
+        let okColor = Theme.color(for: .ok, in: colorScheme)
+
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 6) {
                 Text(label)
@@ -564,20 +597,20 @@ private struct MetricBarRow: View {
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 1)
-                        .background(Theme.chipFill, in: RoundedRectangle(cornerRadius: 5))
+                        .background(Theme.chipFill(for: colorScheme), in: RoundedRectangle(cornerRadius: 5))
                 } else if isIdle {
                     Text("Idle")
                         .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(Theme.okColor.opacity(0.9))
+                        .foregroundStyle(okColor.opacity(0.92))
                         .padding(.horizontal, 6)
                         .padding(.vertical, 1)
-                        .background(Theme.okColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 5))
+                        .background(okColor.opacity(0.13), in: RoundedRectangle(cornerRadius: 5))
                 }
 
                 Text("\(percent)%\(displayMode == .used ? " used" : " left")")
                     .font(.system(size: 12, weight: .bold))
                     .monospacedDigit()
-                    .foregroundStyle(Theme.color(for: severity))
+                    .foregroundStyle(sevColor)
             }
 
             GeometryReader { geo in
@@ -587,16 +620,16 @@ private struct MetricBarRow: View {
 
                 ZStack(alignment: .leading) {
                     Capsule()
-                        .fill(Color.white.opacity(0.10))
+                        .fill(Theme.trackFill(for: colorScheme))
                     if fillWidth > 0 {
                         Capsule()
-                            .fill(Theme.color(for: severity))
+                            .fill(sevColor)
                             .frame(width: min(width, fillWidth))
                     }
                     if let pace, width > 12 {
                         let px = max(2, min(width - 2, width * CGFloat(pace) / 100.0))
                         Rectangle()
-                            .fill(Color.white.opacity(0.6))
+                            .fill(Theme.paceMarker(for: colorScheme))
                             .frame(width: 1.5, height: 7)
                             .offset(x: px - 0.75)
                     }
