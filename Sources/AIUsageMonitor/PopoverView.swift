@@ -4,8 +4,24 @@ import AIUsageCore
 
 struct MenuBarLabelView: View {
     @ObservedObject var vm: UsageViewModel
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
+        Group {
+            if vm.menuBarIconOnly {
+                let anyBusy = vm.showAgents && vm.agents.contains { $0.isBusy }
+                Image(nsImage: RingRenderer.menuBarStatusIcon(severity: vm.overallSeverity, hasBusyAgents: anyBusy, size: 16))
+                    .help("AI Usage Monitor")
+            } else {
+                fullStrip
+            }
+        }
+        .onAppear {
+            vm.openSettingsAction = { openSettings() }
+        }
+    }
+
+    private var fullStrip: some View {
         HStack(spacing: 6) {
             if vm.showClaude {
                 claudeStrip
@@ -132,9 +148,11 @@ struct MenuBarLabelView: View {
 
 struct PopoverView: View {
     @ObservedObject var vm: UsageViewModel
+    var embeddedInIsland: Bool = false
+    var onClose: (() -> Void)? = nil
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 11) {
+        let content = VStack(alignment: .leading, spacing: 11) {
             headerBar
 
             ScrollView(.vertical, showsIndicators: false) {
@@ -156,16 +174,22 @@ struct PopoverView: View {
                     }
                 }
             }
-            .frame(maxHeight: 500)
+            .frame(maxHeight: embeddedInIsland ? 460 : 500)
 
             footerBar
         }
         .padding(14)
         .frame(width: 380)
-        .background(.ultraThinMaterial)
         .preferredColorScheme(.dark)
-        .onAppear { vm.onPopoverOpenChanged(true) }
-        .onDisappear { vm.onPopoverOpenChanged(false) }
+
+        if embeddedInIsland {
+            content
+        } else {
+            content
+                .background(.ultraThinMaterial)
+                .onAppear { vm.onPopoverOpenChanged(true) }
+                .onDisappear { vm.onPopoverOpenChanged(false) }
+        }
     }
 
     private var headerBar: some View {
@@ -197,18 +221,47 @@ struct PopoverView: View {
             .buttonStyle(.plain)
             .help("Refresh now")
 
-            SettingsLink {
-                Image(systemName: "gearshape")
-                    .font(.system(size: 12, weight: .semibold))
-                    .frame(width: 26, height: 26)
-                    .background(Theme.chipFill, in: RoundedRectangle(cornerRadius: 7))
-                    .overlay(RoundedRectangle(cornerRadius: 7).stroke(Theme.cardBorder, lineWidth: 1))
+            if embeddedInIsland {
+                Button {
+                    onClose?()
+                    vm.openSettings()
+                } label: {
+                    Image(systemName: "gearshape")
+                        .font(.system(size: 12, weight: .semibold))
+                        .frame(width: 26, height: 26)
+                        .background(Theme.chipFill, in: RoundedRectangle(cornerRadius: 7))
+                        .overlay(RoundedRectangle(cornerRadius: 7).stroke(Theme.cardBorder, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .help("Settings")
+            } else {
+                SettingsLink {
+                    Image(systemName: "gearshape")
+                        .font(.system(size: 12, weight: .semibold))
+                        .frame(width: 26, height: 26)
+                        .background(Theme.chipFill, in: RoundedRectangle(cornerRadius: 7))
+                        .overlay(RoundedRectangle(cornerRadius: 7).stroke(Theme.cardBorder, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .simultaneousGesture(TapGesture().onEnded {
+                    NSApp.activate(ignoringOtherApps: true)
+                })
+                .help("Settings")
             }
-            .buttonStyle(.plain)
-            .simultaneousGesture(TapGesture().onEnded {
-                NSApp.activate(ignoringOtherApps: true)
-            })
-            .help("Settings")
+
+            if embeddedInIsland, let onClose {
+                Button {
+                    onClose()
+                } label: {
+                    Image(systemName: "chevron.up")
+                        .font(.system(size: 12, weight: .semibold))
+                        .frame(width: 26, height: 26)
+                        .background(Theme.chipFill, in: RoundedRectangle(cornerRadius: 7))
+                        .overlay(RoundedRectangle(cornerRadius: 7).stroke(Theme.cardBorder, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .help("Collapse")
+            }
 
             Button {
                 NSApp.terminate(nil)

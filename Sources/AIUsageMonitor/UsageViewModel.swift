@@ -1,4 +1,5 @@
 import Foundation
+import AppKit
 import SwiftUI
 import AIUsageCore
 
@@ -14,6 +15,11 @@ final class UsageViewModel: ObservableObject {
     @AppStorage("agyPanelWindow") var agyPanelWindowRaw: String = PanelWindowMode.fiveHour.rawValue
     @AppStorage("agyBinaryPath") var agyBinaryPath: String = ""
 
+    @AppStorage("showDynamicIsland") var showDynamicIsland: Bool = true
+    @AppStorage("notchPlacement") var notchPlacementRaw: String = NotchPlacement.auto.rawValue
+    @AppStorage("expandIslandOnHover") var expandIslandOnHover: Bool = false
+    @AppStorage("menuBarIconOnly") var menuBarIconOnly: Bool = true
+
     @Published var claudeLoading: Bool = true
     @Published var claudeData: ClaudeUsageData?
     @Published var claudeError: String?
@@ -27,7 +33,10 @@ final class UsageViewModel: ObservableObject {
     @Published var agents: [RunningAgent] = []
     @Published var isRefreshing: Bool = false
     @Published var isPopoverOpen: Bool = false
+    @Published var isIslandExpanded: Bool = false
     @Published var now: Date = Date()
+
+    var openSettingsAction: (() -> Void)?
 
     private let claudeClient = ClaudeClient()
     private let agyClient: AgyClient
@@ -58,6 +67,15 @@ final class UsageViewModel: ObservableObject {
         set { agyPanelWindowRaw = newValue.rawValue }
     }
 
+    var notchPlacement: NotchPlacement {
+        get { NotchPlacement(rawValue: notchPlacementRaw) ?? .auto }
+        set { notchPlacementRaw = newValue.rawValue }
+    }
+
+    var isDetailVisible: Bool {
+        isPopoverOpen || isIslandExpanded
+    }
+
     init() {
         let initialAgyPath = UserDefaults.standard.string(forKey: "agyBinaryPath") ?? ""
         self.agyClient = AgyClient(customBinaryPath: initialAgyPath)
@@ -71,15 +89,33 @@ final class UsageViewModel: ObservableObject {
 
     func onPopoverOpenChanged(_ open: Bool) {
         isPopoverOpen = open
+        handleDetailVisibilityChanged(opened: open)
+    }
+
+    func onIslandExpandedChanged(_ open: Bool) {
+        isIslandExpanded = open
+        handleDetailVisibilityChanged(opened: open)
+    }
+
+    private func handleDetailVisibilityChanged(opened: Bool) {
         now = Date()
-        startAgentsTimer(open: open)
-        if open {
+        startAgentsTimer(open: isDetailVisible)
+        if opened {
             Task {
                 await refreshAgents()
                 if Date().timeIntervalSince(lastQuotaRefresh) >= 45 {
                     await refreshAll(force: false)
                 }
             }
+        }
+    }
+
+    func openSettings() {
+        NSApp.activate(ignoringOtherApps: true)
+        if let openSettingsAction {
+            openSettingsAction()
+        } else {
+            NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
         }
     }
 
@@ -178,5 +214,19 @@ final class UsageViewModel: ObservableObject {
 
     var hasAnyError: Bool {
         (showClaude && claudeError != nil) || (showAgy && agyError != nil)
+    }
+
+    var overallSeverity: Severity {
+        var severities: [Severity] = []
+        if showClaude {
+            severities.append(contentsOf: selectClaudePanelWindows(claudeData, mode: claudePanelWindow).map(\.severity))
+        }
+        if showAgy {
+            severities.append(contentsOf: selectAgyPanelBuckets(agyData, mode: agyPanelWindow).map(\.bucket.severity))
+        }
+        if severities.contains(.crit) { return .crit }
+        if severities.contains(.warn) { return .warn }
+        if severities.contains(.ok) { return .ok }
+        return hasAnyError ? .crit : .muted
     }
 }

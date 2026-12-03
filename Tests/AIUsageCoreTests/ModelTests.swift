@@ -145,4 +145,59 @@ final class ModelTests: XCTestCase {
         XCTAssertEqual(agents[1].source, "Zed")
         XCTAssertEqual(agents[1].project, "demo-api-service")
     }
+
+    func testNotchLayoutCalculatorCoexistenceAndFrames() {
+        XCTAssertEqual(
+            NotchLayoutCalculator.resolveEffectivePlacement(preference: .auto, peerRunning: false, defaultPairedSide: .left),
+            .wrap
+        )
+        XCTAssertEqual(
+            NotchLayoutCalculator.resolveEffectivePlacement(preference: .auto, peerRunning: true, defaultPairedSide: .left),
+            .left
+        )
+        XCTAssertEqual(
+            NotchLayoutCalculator.resolveEffectivePlacement(preference: .right, peerRunning: true, defaultPairedSide: .left),
+            .right
+        )
+
+        let geometry = NotchGeometry(
+            screenFrame: CGRect(x: 0, y: 0, width: 1800, height: 1169),
+            notchRect: CGRect(x: 790, y: 1131, width: 220, height: 38)
+        )
+
+        let leftFrame = NotchLayoutCalculator.collapsedFrame(
+            geometry: geometry,
+            placement: .left,
+            leftWidth: 120,
+            rightWidth: 0
+        )
+        XCTAssertEqual(leftFrame, CGRect(x: 662, y: 1131, width: 142, height: 38))
+        XCTAssertEqual(leftFrame.maxX, 804) // 790 + 14 seam overlap
+
+        let rightFrame = NotchLayoutCalculator.collapsedFrame(
+            geometry: geometry,
+            placement: .right,
+            leftWidth: 0,
+            rightWidth: 80
+        )
+        XCTAssertEqual(rightFrame, CGRect(x: 996, y: 1131, width: 102, height: 38))
+        XCTAssertEqual(rightFrame.minX, 996) // 1010 - 14 seam overlap
+        XCTAssertLessThan(leftFrame.maxX, rightFrame.minX) // Zero overlap between paired apps
+
+        let wrapFrame = NotchLayoutCalculator.collapsedFrame(
+            geometry: geometry,
+            placement: .wrap,
+            leftWidth: 70,
+            rightWidth: 90
+        )
+        XCTAssertEqual(wrapFrame, CGRect(x: 712, y: 1131, width: 396, height: 38))
+
+        let expanded = NotchLayoutCalculator.expandedFrame(
+            geometry: geometry,
+            contentWidth: 400,
+            contentHeight: 360
+        )
+        XCTAssertEqual(expanded, CGRect(x: 684, y: 755, width: 432, height: 414))
+        XCTAssertEqual(expanded.maxY, 1169)
+    }
 }

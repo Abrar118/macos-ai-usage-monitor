@@ -111,4 +111,48 @@ enum RingRenderer {
         img.isTemplate = false
         return img
     }
+
+    static func menuBarStatusIcon(severity: Severity, hasBusyAgents: Bool, size: CGFloat = 16) -> NSImage {
+        let img = NSImage(size: NSSize(width: size, height: size), flipped: false) { rect in
+            let lineWidth: CGFloat = 1.9
+            let center = NSPoint(x: rect.midX, y: rect.midY)
+            let radius = min(rect.width, rect.height) / 2 - lineWidth / 2 - 1.0
+
+            let ring = NSBezierPath()
+            ring.appendArc(withCenter: center, radius: radius, startAngle: 0, endAngle: 360)
+            ring.lineWidth = lineWidth
+            nsColor(for: severity).setStroke()
+            ring.stroke()
+
+            let outer = radius * 0.62
+            let inner = outer * 0.34
+            let spark = NSBezierPath()
+            spark.move(to: NSPoint(x: center.x, y: center.y + outer))
+            spark.line(to: NSPoint(x: center.x + inner, y: center.y + inner))
+            spark.line(to: NSPoint(x: center.x + outer, y: center.y))
+            spark.line(to: NSPoint(x: center.x + inner, y: center.y - inner))
+            spark.line(to: NSPoint(x: center.x, y: center.y - outer))
+            spark.line(to: NSPoint(x: center.x - inner, y: center.y - inner))
+            spark.line(to: NSPoint(x: center.x - outer, y: center.y))
+            spark.line(to: NSPoint(x: center.x - inner, y: center.y + inner))
+            spark.close()
+            NSColor(red: 0.376, green: 0.647, blue: 0.980, alpha: 1.0).setFill()
+            spark.fill()
+
+            if hasBusyAgents {
+                let dotSize: CGFloat = 4.5
+                let dotRect = NSRect(
+                    x: rect.maxX - dotSize - 0.3,
+                    y: rect.maxY - dotSize - 0.3,
+                    width: dotSize,
+                    height: dotSize
+                )
+                NSColor(red: 0.204, green: 0.827, blue: 0.600, alpha: 1.0).setFill()
+                NSBezierPath(ovalIn: dotRect).fill()
+            }
+            return true
+        }
+        img.isTemplate = false
+        return img
+    }
 }

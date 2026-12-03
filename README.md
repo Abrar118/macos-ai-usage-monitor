@@ -1,6 +1,12 @@
 # AI Usage Monitor for macOS
 
-Native SwiftUI menu bar app (`AIUsageMonitor.app`) matching the GNOME Shell `ai-usage@abrar.dev` design: live Claude Code and Antigravity (`agy`) usage rings, dark-glass popover cards, configurable `5h` / `weekly` / `both` / `lowest` top-bar windows, and a Running Agents tracker.
+Native SwiftUI menu bar and Dynamic Island app (`AIUsageMonitor.app`) matching the GNOME Shell `ai-usage@abrar.dev` design: live Claude Code and Antigravity (`agy`) usage rings, dark-glass popover cards, configurable `5h` / `weekly` / `both` / `lowest` windows, a Running Agents tracker, and an interactive Dynamic Island anchored seamlessly to the MacBook built-in camera notch alongside a compact status icon in the menu bar.
+
+## Features
+
+- **Dynamic Island (Built-in Notch):** Automatically hugs the MacBook built-in display camera cutout and coexists side-by-side with `DockerMonitor.app` (`Auto (Coexist)` places AI Usage on the left and Docker on the right, or wraps both sides when running solo).
+- **Menu Bar Icon:** Keeps a compact status-ring icon in the menu bar (with an option in Settings to switch back to the full text/ring strip).
+- **Claude, AGY & Agents:** Live quota rings, reset countdowns, pace markers, and active agent detection.
 
 ## Requirements
 
