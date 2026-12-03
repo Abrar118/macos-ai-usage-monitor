@@ -60,7 +60,11 @@ public actor ClaudeClient {
         guard let bin = ProcessRunner.resolveExecutable(candidates: ["claude"]),
               let res = try? await ProcessRunner.run(
                 executable: bin,
-                arguments: ["-p", "/usage", "--output-format", "stream-json", "--verbose", "--no-session-persistence"],
+                // `-p` skips the folder-trust prompt, so never run it inside an arbitrary working directory
+                // and ignore project-level settings/MCP: only the user's own config applies.
+                arguments: ["-p", "/usage", "--output-format", "stream-json", "--verbose", "--no-session-persistence",
+                            "--setting-sources", "user", "--strict-mcp-config"],
+                currentDirectory: FileManager.default.homeDirectoryForCurrentUser.path,
                 timeoutSeconds: 30
               ),
               let payload = claudeUsagePayload(fromUsageText: claudeAssistantText(fromStreamJSON: res.stdoutString))

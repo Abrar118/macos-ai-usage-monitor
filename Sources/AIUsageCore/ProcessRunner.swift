@@ -89,6 +89,7 @@ public enum ProcessRunner {
     public static func run(
         executable: String,
         arguments: [String] = [],
+        currentDirectory: String? = nil,
         timeoutSeconds: TimeInterval = 15
     ) async throws -> ProcessResult {
         try await withCheckedThrowingContinuation { continuation in
@@ -97,6 +98,9 @@ public enum ProcessRunner {
                 process.executableURL = URL(fileURLWithPath: executable)
                 process.arguments = arguments
                 process.environment = enrichedEnvironment()
+                if let currentDirectory {
+                    process.currentDirectoryURL = URL(fileURLWithPath: currentDirectory)
+                }
 
                 let outPipe = Pipe()
                 let errPipe = Pipe()
