@@ -6,15 +6,13 @@ public enum NotchPlacement: String, CaseIterable, Sendable {
     case left
     case right
     case full
-    case wrap
 
     public var displayName: String {
         switch self {
-        case .auto: return "Auto (Split Notch)"
-        case .left: return "Left Half of Notch"
-        case .right: return "Right Half of Notch"
-        case .full: return "Full Notch Width"
-        case .wrap: return "Side Wings (Wrap Notch)"
+        case .auto: return "Auto (Share Notch)"
+        case .left: return "Left of Notch"
+        case .right: return "Right of Notch"
+        case .full: return "Both Sides of Notch"
         }
     }
 }
@@ -39,55 +37,30 @@ public enum NotchLayoutCalculator {
         return peerRunning ? defaultPairedSide : .full
     }
 
-    public static func collapsedFrame(
+    /// Island (collapsed or expanded): exactly notch-height, flush with the top of the screen (never
+    /// below the notch). Spills sideways into the menu bar by the measured wing widths.
+    /// `.left` / `.right` own one half of the notch plus one wing so two apps can share it.
+    public static func islandFrame(
         geometry: NotchGeometry,
         placement: NotchPlacement,
         leftWidth: CGFloat,
         rightWidth: CGFloat,
-        concaveShoulder: CGFloat = 8,
-        seamOverlap: CGFloat = 14,
-        chinHeight: CGFloat = 24,
-        topOverlap: CGFloat = 8,
-        scaleMargin: CGFloat = 6
+        minWing: CGFloat = 44
     ) -> CGRect {
-        let effective = placement == .auto ? .full : placement
-        let leftHalf = floor(geometry.notchRect.width / 2)
-        let rightHalf = geometry.notchRect.width - leftHalf
-        let chinTotalH = topOverlap + chinHeight
+        let notch = geometry.notchRect
+        let leftHalf = floor(notch.width / 2)
+        let rightHalf = notch.width - leftHalf
+        let l = max(minWing, leftWidth)
+        let r = max(minWing, rightWidth)
+        let y = geometry.screenFrame.maxY - notch.height
 
-        switch effective {
+        switch placement {
         case .left:
-            return CGRect(
-                x: geometry.notchRect.minX - scaleMargin,
-                y: geometry.notchRect.minY - chinHeight - scaleMargin,
-                width: leftHalf + scaleMargin,
-                height: chinTotalH + scaleMargin
-            )
-
+            return CGRect(x: notch.minX - l, y: y, width: l + leftHalf, height: notch.height)
         case .right:
-            return CGRect(
-                x: geometry.notchRect.minX + leftHalf,
-                y: geometry.notchRect.minY - chinHeight - scaleMargin,
-                width: rightHalf + scaleMargin,
-                height: chinTotalH + scaleMargin
-            )
-
+            return CGRect(x: notch.minX + leftHalf, y: y, width: rightHalf + r, height: notch.height)
         case .full, .auto:
-            return CGRect(
-                x: geometry.notchRect.minX - scaleMargin,
-                y: geometry.notchRect.minY - chinHeight - scaleMargin,
-                width: geometry.notchRect.width + scaleMargin * 2,
-                height: chinTotalH + scaleMargin
-            )
-
-        case .wrap:
-            let l = max(44, leftWidth)
-            let r = max(44, rightWidth)
-            let width = concaveShoulder + l + geometry.notchRect.width + r + concaveShoulder + scaleMargin * 2
-            let x = geometry.notchRect.minX - l - concaveShoulder - scaleMargin
-            let height = geometry.notchRect.height + scaleMargin
-            let y = geometry.screenFrame.maxY - height
-            return CGRect(x: x, y: y, width: width, height: height)
+            return CGRect(x: notch.minX - l, y: y, width: l + notch.width + r, height: notch.height)
         }
     }
 

@@ -415,6 +415,89 @@ private func parseClaudeSpend(_ usage: [String: Any]) -> ClaudeExtraUsage? {
     return nil
 }
 
+/// Joins the text blocks of assistant messages in `claude -p ... --output-format stream-json` output.
+public func claudeAssistantText(fromStreamJSON stdout: String) -> String {
+    var chunks: [String] = []
+    for line in stdout.components(separatedBy: .newlines) {
+        guard let data = line.data(using: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              obj["type"] as? String == "assistant",
+              let message = obj["message"] as? [String: Any],
+              let content = message["content"] as? [[String: Any]] else { continue }
+        chunks.append(contentsOf: content.compactMap { $0["text"] as? String })
+    }
+    return chunks.joined(separator: "\n")
+}
+
+/// Parses a reset time as printed by `claude /usage`, e.g. "Dec 4 at 5:29am (Asia/Dhaka)" or "7pm (Asia/Dhaka)".
+public func parseUsageResetText(_ text: String, now: Date = Date()) -> Date? {
+    let pattern = "^(?:([A-Za-z]{3})[a-z]* (\\d{1,2}) at )?(\\d{1,2})(?::(\\d{2}))?\\s*([ap]m)(?:\\s*\\(([^)]+)\\))?$"
+    guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]),
+          let m = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) else { return nil }
+    func group(_ i: Int) -> String? {
+        Range(m.range(at: i), in: text).map { String(text[$0]) }
+    }
+    guard var hour = group(3).flatMap({ Int($0) }), let meridiem = group(5)?.lowercased() else { return nil }
+    hour = hour % 12 + (meridiem == "pm" ? 12 : 0)
+    let minute = group(4).flatMap { Int($0) } ?? 0
+    let tz = group(6).flatMap { TimeZone(identifier: $0) } ?? .current
+    var cal = Calendar(identifier: .gregorian)
+    cal.timeZone = tz
+
+    var comps = cal.dateComponents([.year, .month, .day], from: now)
+    comps.hour = hour
+    comps.minute = minute
+    comps.second = 0
+    if let monthName = group(1), let day = group(2).flatMap({ Int($0) }) {
+        let months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
+        guard let idx = months.firstIndex(of: monthName.lowercased()) else { return nil }
+        comps.month = idx + 1
+        comps.day = day
+        // A date that already passed by more than a week means next year (e.g. printed in late December).
+        if let d = cal.date(from: comps), d < now.addingTimeInterval(-7 * 86_400) {
+            comps.year = (comps.year ?? 0) + 1
+        }
+        return cal.date(from: comps)
+    }
+    // Time only: the next occurrence.
+    guard let d = cal.date(from: comps) else { return nil }
+    return d > now ? d : cal.date(byAdding: .day, value: 1, to: d)
+}
+
+/// Converts `claude -p /usage` text ("Current session: 8% used · resets ...") into the usage JSON shape
+/// that `parseClaudeUsage` already understands. Returns nil when no limit line is present.
+public func claudeUsagePayload(fromUsageText text: String, now: Date = Date()) -> Data? {
+    let pattern = "^Current (session|week)(?: \\(([^)]*)\\))?: (\\d+(?:\\.\\d+)?)% used(?: · resets (.+?))?\\s*$"
+    guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
+    let iso = ISO8601DateFormatter()
+    var payload: [String: Any] = [:]
+
+    for rawLine in text.components(separatedBy: .newlines) {
+        let line = rawLine.trimmingCharacters(in: .whitespaces)
+        guard let m = regex.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)) else { continue }
+        func group(_ i: Int) -> String? {
+            Range(m.range(at: i), in: line).map { String(line[$0]) }
+        }
+        guard let kind = group(1), let pct = group(3).flatMap({ Double($0) }) else { continue }
+
+        let key: String
+        if kind == "session" {
+            key = "five_hour"
+        } else {
+            let scope = (group(2) ?? "all models").lowercased().replacingOccurrences(of: " only", with: "")
+            let slug = scope.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).joined(separator: "_")
+            key = slug == "all_models" ? "seven_day" : "seven_day_\(slug)"
+        }
+        var entry: [String: Any] = ["utilization": pct]
+        if let reset = group(4).flatMap({ parseUsageResetText($0, now: now) }) {
+            entry["resets_at"] = iso.string(from: reset)
+        }
+        payload[key] = entry
+    }
+    guard !payload.isEmpty else { return nil }
+    return try? JSONSerialization.data(withJSONObject: payload)
+}
+
 public func parseClaudeUsage(from data: Data, tierInfo: TierInfo? = nil) throws -> ClaudeUsageData {
     guard let usage = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
         throw ModelParserError.invalidJSON("Empty Claude usage response")
@@ -627,6 +710,8 @@ private func detectAgentProvider(comm: String, args: String) -> AgentProvider? {
     let c = pathBasename(comm).lowercased()
 
     if c == "claude" || bin == "claude" {
+        // Background helper for Claude-in-Chrome, not an agent session.
+        if args.contains("--chrome-native-host") { return nil }
         return .claude
     }
     if c == "agy" || bin == "agy" {
@@ -650,9 +735,22 @@ private func detectAgentSource(args: String) -> String {
     return "CLI"
 }
 
+/// Accepts plain seconds (Linux `etimes`) or BSD `etime` format `[[dd-]hh:]mm:ss` (macOS has no `etimes`).
+public func parseElapsedSeconds(_ raw: String) -> Int {
+    if let secs = Int(raw) { return secs }
+    var rest = Substring(raw)
+    var days = 0
+    if let dash = rest.firstIndex(of: "-") {
+        days = Int(rest[..<dash]) ?? 0
+        rest = rest[rest.index(after: dash)...]
+    }
+    let parts = rest.split(separator: ":").map { Int($0) ?? 0 }
+    return parts.reduce(0) { $0 * 60 + $1 } + days * 86_400
+}
+
 public func parseAgentProcesses(_ psStdout: String, resolveCwd: (Int) -> String? = { _ in nil }) -> [RunningAgent] {
     var agents: [RunningAgent] = []
-    let pattern = "^(\\d+)\\s+([\\d.]+)\\s+(\\d+)\\s+(\\d+)\\s+(\\S+)\\s+(\\S+)\\s+(.+)$"
+    let pattern = "^(\\d+)\\s+([\\d.]+)\\s+(\\d+)\\s+([\\d:-]+)\\s+(\\S+)\\s+(\\S+)\\s+(.+)$"
     guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
 
     for rawLine in psStdout.components(separatedBy: .newlines) {
@@ -669,7 +767,7 @@ public func parseAgentProcesses(_ psStdout: String, resolveCwd: (Int) -> String?
         guard let pid = Int(field(1)) else { continue }
         let cpuPct = Double(field(2)) ?? 0.0
         let rssKb = Int(field(3)) ?? 0
-        let uptimeSec = Int(field(4)) ?? 0
+        let uptimeSec = parseElapsedSeconds(field(4))
         let stat = field(5)
         let comm = field(6)
         let args = field(7)

@@ -23,4 +23,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: AIUsageMonitor-macos
-          path: dist/AIUsageMonitor-macos.zip
+          path: dist.noindex/AIUsageMonitor-macos.zip

@@ -7,7 +7,7 @@ import AIUsageCore
 final class UsageViewModel: ObservableObject {
     @AppStorage("displayMode") var displayModeRaw: String = DisplayMode.remaining.rawValue
     @AppStorage("barStyle") var barStyleRaw: String = BarStyle.compact.rawValue
-    @AppStorage("refreshInterval") var refreshIntervalMinutes: Int = 3
+    @AppStorage("refreshInterval") var refreshIntervalMinutes: Int = 10
     @AppStorage("showClaude") var showClaude: Bool = true
     @AppStorage("showAgy") var showAgy: Bool = true
     @AppStorage("showAgents") var showAgents: Bool = true

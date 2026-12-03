@@ -68,6 +68,8 @@ public enum ProcessRunner {
             "\(home)/.orbstack/bin",
             "/usr/bin",
             "/bin",
+            "/usr/sbin", // lsof
+            "/sbin",
         ]
 
         for name in candidates {

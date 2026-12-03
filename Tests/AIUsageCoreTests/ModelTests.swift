@@ -128,6 +128,7 @@ final class ModelTests: XCTestCase {
         21000 12.4 1048576 125 Rl agy /Users/demo/.local/bin/agy --model neon
         21001 0.1 50000 1 S+ agy /Users/demo/.local/bin/agy usage --json
         21002 0.1 50000 1 S+ agy /Users/demo/.local/bin/agy -p /usage --output-format json
+        21003 0.0 44080 6110 S claude /Users/demo/.local/bin/claude --chrome-native-host
         22000 0.5 20000 600 S+ rg rg claude
         """
 
@@ -145,6 +146,58 @@ final class ModelTests: XCTestCase {
         XCTAssertEqual(agents[1].provider, .claude)
         XCTAssertEqual(agents[1].source, "Zed")
         XCTAssertEqual(agents[1].project, "demo-api-service")
+    }
+
+    func testParseAgentProcessesAcceptsMacOSEtime() {
+        // macOS `ps` has no `etimes`; it reports `[[dd-]hh:]mm:ss` via `etime`.
+        XCTAssertEqual(parseElapsedSeconds("15:14"), 914)
+        XCTAssertEqual(parseElapsedSeconds("01:41:50"), 6110)
+        XCTAssertEqual(parseElapsedSeconds("02-06:32:23"), 2 * 86_400 + 6 * 3600 + 32 * 60 + 23)
+        XCTAssertEqual(parseElapsedSeconds("3600"), 3600)
+
+        let ps = """
+        83012  27.2 664352       15:14 S+   claude           claude
+        96486   1.9 449408 02-06:32:23 S+   /Users/orion-abr /Users/orion-abrar/.local/bin/claude --resume abc
+        """
+        let agents = parseAgentProcesses(ps)
+        XCTAssertEqual(agents.map(\.pid), [83012, 96486])
+        XCTAssertEqual(agents[0].uptimeSec, 914)
+        XCTAssertTrue(agents[0].isBusy)
+    }
+
+    func testClaudeRateLimitBackoffDelay() {
+        XCTAssertEqual(ClaudeClient.retryDelay(fromHeader: "120"), 120)
+        XCTAssertEqual(ClaudeClient.retryDelay(fromHeader: nil), 300)
+        XCTAssertEqual(ClaudeClient.retryDelay(fromHeader: "1"), 60)
+        XCTAssertEqual(ClaudeClient.retryDelay(fromHeader: "99999"), 1800)
+        XCTAssertEqual(ClaudeClient.retryDelay(fromHeader: "soon"), 300)
+    }
+
+    func testClaudeUsageTextToUsageData() throws {
+        let text = """
+        You are currently using your subscription to power your Claude Code usage
+
+        Current session: 8% used · resets Dec 4 at 5:29am (Asia/Dhaka)
+        Current week (all models): 57% used · resets Dec 6 at 7:59pm (Asia/Dhaka)
+        Current week (Sonnet only): 12% used · resets Dec 6 at 8pm (Asia/Dhaka)
+
+        What's contributing to your usage?
+        """
+        let now = ISO8601DateFormatter().date(from: "2026-12-03T18:52:00Z")!
+        let payload = try XCTUnwrap(claudeUsagePayload(fromUsageText: text, now: now))
+        let data = try parseClaudeUsage(from: payload, tierInfo: TierInfo(subscriptionType: "max"))
+
+        let five = try XCTUnwrap(data.windows.first { $0.tag == "5h" })
+        XCTAssertEqual(five.usedPct, 8)
+        XCTAssertEqual(five.resetsAt, ISO8601DateFormatter().date(from: "2026-12-03T23:29:00Z")) // 5:29am +06
+        let week = try XCTUnwrap(data.windows.first { $0.tag == "7d" })
+        XCTAssertEqual(week.usedPct, 57)
+        XCTAssertEqual(week.resetsAt, ISO8601DateFormatter().date(from: "2026-12-06T13:59:00Z")) // 7:59pm +06
+        XCTAssertEqual(data.windows.count, 3)
+
+        XCTAssertNil(claudeUsagePayload(fromUsageText: "Unknown command", now: now))
+        let stream = #"{"type":"system"}"# + "\n" + #"{"type":"assistant","message":{"content":[{"type":"text","text":"Current session: 1% used"}]}}"#
+        XCTAssertEqual(claudeAssistantText(fromStreamJSON: stream), "Current session: 1% used")
     }
 
     func testNotchLayoutCalculatorCoexistenceAndFrames() {
@@ -166,40 +219,32 @@ final class ModelTests: XCTestCase {
             notchRect: CGRect(x: 790, y: 1131, width: 220, height: 38)
         )
 
-        let leftFrame = NotchLayoutCalculator.collapsedFrame(
+        let leftFrame = NotchLayoutCalculator.islandFrame(
             geometry: geometry,
             placement: .left,
             leftWidth: 120,
             rightWidth: 0
         )
-        XCTAssertEqual(leftFrame, CGRect(x: 784, y: 1101, width: 116, height: 38))
-        XCTAssertEqual(leftFrame.minX + 6, geometry.notchRect.minX) // Zero left spill
+        XCTAssertEqual(leftFrame, CGRect(x: 670, y: 1131, width: 230, height: 38))
+        XCTAssertEqual(leftFrame.maxY, geometry.screenFrame.maxY) // flush with top, never below notch
+        XCTAssertEqual(leftFrame.height, geometry.notchRect.height)
 
-        let rightFrame = NotchLayoutCalculator.collapsedFrame(
+        let rightFrame = NotchLayoutCalculator.islandFrame(
             geometry: geometry,
             placement: .right,
             leftWidth: 0,
             rightWidth: 80
         )
-        XCTAssertEqual(rightFrame, CGRect(x: 900, y: 1101, width: 116, height: 38))
-        XCTAssertEqual(leftFrame.maxX, rightFrame.minX) // Exact half-notch split at x = 900
-        XCTAssertEqual(rightFrame.maxX - 6, geometry.notchRect.maxX) // Zero right spill
+        XCTAssertEqual(rightFrame, CGRect(x: 900, y: 1131, width: 190, height: 38))
+        XCTAssertEqual(leftFrame.maxX, rightFrame.minX) // exact half-notch split, no overlap
 
-        let fullFrame = NotchLayoutCalculator.collapsedFrame(
+        let fullFrame = NotchLayoutCalculator.islandFrame(
             geometry: geometry,
             placement: .full,
-            leftWidth: 0,
-            rightWidth: 0
-        )
-        XCTAssertEqual(fullFrame, CGRect(x: 784, y: 1101, width: 232, height: 38))
-
-        let wrapFrame = NotchLayoutCalculator.collapsedFrame(
-            geometry: geometry,
-            placement: .wrap,
             leftWidth: 70,
             rightWidth: 90
         )
-        XCTAssertEqual(wrapFrame, CGRect(x: 706, y: 1125, width: 408, height: 44))
+        XCTAssertEqual(fullFrame, CGRect(x: 720, y: 1131, width: 380, height: 38))
 
         let expanded = NotchLayoutCalculator.expandedFrame(
             geometry: geometry,

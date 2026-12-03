@@ -4,6 +4,7 @@ import AIUsageCore
 
 struct MenuBarLabelView: View {
     @ObservedObject var vm: UsageViewModel
+    private var isDetailed: Bool { vm.barStyle == .detailed }
 
     var body: some View {
         Group {
@@ -34,19 +35,23 @@ struct MenuBarLabelView: View {
             }
 
             if vm.showAgents && !vm.agents.isEmpty {
-                let anyBusy = vm.agents.contains { $0.isBusy }
-                let dotColor = anyBusy
-                    ? NSColor(red: 0.204, green: 0.827, blue: 0.600, alpha: 1.0)
-                    : NSColor(red: 0.376, green: 0.647, blue: 0.980, alpha: 1.0)
-                HStack(spacing: 3) {
-                    Image(nsImage: RingRenderer.dotImage(color: dotColor, size: 6))
-                    Text(vm.barStyle == .detailed
-                        ? "\(vm.agents.count) agent\(vm.agents.count == 1 ? "" : "s")"
-                        : "\(vm.agents.count)")
-                        .font(.system(size: 11, weight: .bold))
-                        .monospacedDigit()
-                }
+                agentsChip
             }
+        }
+    }
+
+    private var agentsChip: some View {
+        let anyBusy = vm.agents.contains { $0.isBusy }
+        let dotColor = anyBusy
+            ? NSColor(red: 0.204, green: 0.827, blue: 0.600, alpha: 1.0)
+            : NSColor(red: 0.376, green: 0.647, blue: 0.980, alpha: 1.0)
+        return HStack(spacing: 3) {
+            Image(nsImage: RingRenderer.dotImage(color: dotColor, size: 6))
+            Text(isDetailed
+                ? "\(vm.agents.count) agent\(vm.agents.count == 1 ? "" : "s")"
+                : "\(vm.agents.count)")
+                .font(.system(size: 11, weight: .bold))
+                .monospacedDigit()
         }
     }
 
@@ -56,7 +61,7 @@ struct MenuBarLabelView: View {
             Image(nsImage: RingRenderer.claudeIcon())
 
             let windows = selectClaudePanelWindows(vm.claudeData, mode: vm.claudePanelWindow)
-            if vm.barStyle == .detailed, let tier = vm.claudeData?.tierLabel {
+            if isDetailed, let tier = vm.claudeData?.tierLabel {
                 Text(tier)
                     .font(.system(size: 9.5, weight: .bold))
             }
@@ -64,11 +69,11 @@ struct MenuBarLabelView: View {
             if !windows.isEmpty {
                 ForEach(windows) { win in
                     let val = shownPercent(remainingPct: win.remainingPct, usedPct: win.usedPct, mode: vm.displayMode)
-                    let cd = vm.barStyle == .detailed
+                    let cd = isDetailed
                         ? formatCountdown(win.resetsAt, now: vm.now)?.replacingOccurrences(of: " ", with: "")
                         : nil
                     HStack(spacing: 3) {
-                        if vm.barStyle == .detailed || vm.claudePanelWindow == .both {
+                        if isDetailed || vm.claudePanelWindow == .both {
                             Text(win.tag)
                                 .font(.system(size: 10.5, weight: .semibold))
                                 .foregroundStyle(.secondary)
@@ -105,14 +110,14 @@ struct MenuBarLabelView: View {
                 ForEach(buckets) { item in
                     let b = item.bucket
                     let val = shownPercent(remainingPct: b.remainingPct, usedPct: b.usedPct, mode: vm.displayMode)
-                    let cd = vm.barStyle == .detailed
+                    let cd = isDetailed
                         ? formatCountdown(b.resetsAt, now: vm.now)?.replacingOccurrences(of: " ", with: "")
                         : nil
                     let tag: String = {
                         if vm.agyPanelWindow == .both {
                             return item.isFirstInGroup ? "\(item.shortName) \(b.tag)" : b.tag
                         }
-                        return vm.barStyle == .detailed ? "\(item.shortName) \(b.tag)" : item.shortName
+                        return isDetailed ? "\(item.shortName) \(b.tag)" : item.shortName
                     }()
 
                     HStack(spacing: 3) {
@@ -288,9 +293,7 @@ struct PopoverView: View {
         let accent = Theme.claudeAccent(for: colorScheme)
         return CardBox {
             HStack(spacing: 8) {
-                Circle()
-                    .fill(accent)
-                    .frame(width: 8, height: 8)
+                Image(nsImage: RingRenderer.claudeIcon(size: 17))
                 Text("Claude")
                     .font(.system(size: 13, weight: .bold))
                 Spacer()
@@ -346,9 +349,7 @@ struct PopoverView: View {
         let accent = Theme.agyAccent(for: colorScheme)
         return CardBox {
             HStack(spacing: 8) {
-                Circle()
-                    .fill(accent)
-                    .frame(width: 8, height: 8)
+                Image(nsImage: RingRenderer.agyIcon(size: 17))
                 Text("Antigravity")
                     .font(.system(size: 13, weight: .bold))
                 Spacer()
@@ -522,9 +523,19 @@ private struct CardBox<Content: View>: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.cardFill(for: colorScheme), in: RoundedRectangle(cornerRadius: 13))
+        .background(Theme.cardFill(for: colorScheme), in: RoundedRectangle(cornerRadius: 16))
         .overlay(
-            RoundedRectangle(cornerRadius: 13)
+            // Liquid-glass sheen: a soft highlight pooling at the top edge.
+            RoundedRectangle(cornerRadius: 16)
+                .fill(LinearGradient(
+                    colors: [Color.white.opacity(colorScheme == .dark ? 0.07 : 0.28), .clear],
+                    startPoint: .top,
+                    endPoint: .center
+                ))
+                .allowsHitTesting(false)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 16)
                 .stroke(
                     LinearGradient(
                         colors: [Theme.cardHighlight(for: colorScheme), Theme.cardBorder(for: colorScheme)],

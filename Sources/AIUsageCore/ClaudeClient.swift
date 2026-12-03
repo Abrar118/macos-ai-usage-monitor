@@ -4,6 +4,7 @@ public enum ClaudeClientError: LocalizedError {
     case signedOut(String)
     case httpError(Int, String)
     case invalidResponse(String)
+    case rateLimited(retryAt: Date)
 
     public var errorDescription: String? {
         switch self {
@@ -11,6 +12,9 @@ public enum ClaudeClientError: LocalizedError {
         case .httpError(let status, let msg):
             return msg.isEmpty ? "HTTP \(status)" : "HTTP \(status): \(msg)"
         case .invalidResponse(let msg): return msg
+        case .rateLimited(let retryAt):
+            let mins = max(1, Int((retryAt.timeIntervalSinceNow / 60).rounded(.up)))
+            return "Rate limited by Claude; retrying in \(mins)m"
         }
     }
 }
@@ -31,6 +35,7 @@ public actor ClaudeClient {
 
     private let session: URLSession
     private var inFlightAuth: Task<(token: String, tierInfo: TierInfo), Error>?
+    private var rateLimitedUntil: Date?
 
     public init() {
         let cfg = URLSessionConfiguration.ephemeral
@@ -39,7 +44,43 @@ public actor ClaudeClient {
         self.session = URLSession(configuration: cfg)
     }
 
+    /// Seconds to back off after a 429: the `Retry-After` header, clamped to 1–30 min (default 5 min).
+    public static func retryDelay(fromHeader value: String?) -> TimeInterval {
+        let secs = value.flatMap { Double($0.trimmingCharacters(in: .whitespaces)) } ?? 300
+        return min(1800, max(60, secs))
+    }
+
+    /// Prefers the local `claude` CLI (free, no API call, no token handling); falls back to the OAuth API.
     public func fetchUsage() async throws -> ClaudeUsageData {
+        if let viaCLI = await fetchUsageViaCLI() { return viaCLI }
+        return try await fetchUsageViaAPI()
+    }
+
+    private func fetchUsageViaCLI() async -> ClaudeUsageData? {
+        guard let bin = ProcessRunner.resolveExecutable(candidates: ["claude"]),
+              let res = try? await ProcessRunner.run(
+                executable: bin,
+                arguments: ["-p", "/usage", "--output-format", "stream-json", "--verbose", "--no-session-persistence"],
+                timeoutSeconds: 30
+              ),
+              let payload = claudeUsagePayload(fromUsageText: claudeAssistantText(fromStreamJSON: res.stdoutString))
+        else { return nil }
+
+        var tier = TierInfo()
+        if let oauth = await loadCredentials()?.root["claudeAiOauth"] as? [String: Any] {
+            tier = TierInfo(
+                subscriptionType: oauth["subscriptionType"] as? String,
+                rateLimitTier: oauth["rateLimitTier"] as? String
+            )
+        }
+        return try? parseClaudeUsage(from: payload, tierInfo: tier)
+    }
+
+    private func fetchUsageViaAPI() async throws -> ClaudeUsageData {
+        if let until = rateLimitedUntil {
+            if until > Date() { throw ClaudeClientError.rateLimited(retryAt: until) }
+            rateLimitedUntil = nil
+        }
         let auth = try await resolveAuth()
         var req = URLRequest(url: Self.usageURL)
         req.httpMethod = "GET"
@@ -181,6 +222,11 @@ public actor ClaudeClient {
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else {
             throw ClaudeClientError.invalidResponse("Invalid HTTP response")
+        }
+        if http.statusCode == 429 {
+            let until = Date().addingTimeInterval(Self.retryDelay(fromHeader: http.value(forHTTPHeaderField: "Retry-After")))
+            rateLimitedUntil = until
+            throw ClaudeClientError.rateLimited(retryAt: until)
         }
         guard (200..<300).contains(http.statusCode) else {
             var apiMsg = ""

@@ -7,7 +7,7 @@ public actor AgentsClient {
         let psBin = ProcessRunner.resolveExecutable(candidates: ["ps"]) ?? "/bin/ps"
         let res = try await ProcessRunner.run(
             executable: psBin,
-            arguments: ["-eo", "pid=,pcpu=,rss=,etimes=,stat=,comm=,args="],
+            arguments: ["-eo", "pid=,pcpu=,rss=,etime=,stat=,comm=,args="],
             timeoutSeconds: 5
         )
 

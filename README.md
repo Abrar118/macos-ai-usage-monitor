@@ -19,11 +19,11 @@ Native SwiftUI menu bar and Dynamic Island app (`AIUsageMonitor.app`) matching t
 ```bash
 swift test
 ./scripts/bundle.sh
-open dist/AIUsageMonitor.app
+open dist.noindex/AIUsageMonitor.app
 ```
 
 To install into Applications:
 
 ```bash
-cp -R dist/AIUsageMonitor.app /Applications/
+cp -R dist.noindex/AIUsageMonitor.app /Applications/
 ```

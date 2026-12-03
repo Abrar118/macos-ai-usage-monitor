@@ -1,6 +1,6 @@
 .build/
 .swiftpm/
-dist/
+dist.noindex/
 *.xcodeproj
 *.xcworkspace
 .DS_Store
