@@ -19,6 +19,7 @@ final class UsageViewModel: ObservableObject {
     @AppStorage("notchPlacement") var notchPlacementRaw: String = NotchPlacement.auto.rawValue
     @AppStorage("expandIslandOnHover") var expandIslandOnHover: Bool = false
     @AppStorage("menuBarIconOnly") var menuBarIconOnly: Bool = true
+    @AppStorage("showMenuBarWhenNotchActive") var showMenuBarWhenNotchActive: Bool = false
 
     @Published var claudeLoading: Bool = true
     @Published var claudeData: ClaudeUsageData?

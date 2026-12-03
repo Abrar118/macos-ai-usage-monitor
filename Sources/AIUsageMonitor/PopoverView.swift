@@ -4,7 +4,6 @@ import AIUsageCore
 
 struct MenuBarLabelView: View {
     @ObservedObject var vm: UsageViewModel
-    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         Group {
@@ -15,9 +14,6 @@ struct MenuBarLabelView: View {
             } else {
                 fullStrip
             }
-        }
-        .onAppear {
-            vm.openSettingsAction = { openSettings() }
         }
     }
 
@@ -393,7 +389,7 @@ struct PopoverView: View {
                     }
                 }
             } else if vm.agyLoading {
-                Text("Running agy usage --json…")
+                Text("Fetching Antigravity quota…")
                     .font(.system(size: 11.5))
                     .foregroundStyle(.secondary)
             }

@@ -73,7 +73,6 @@ struct ExpandedContentHeightKey: PreferenceKey {
 struct NotchIslandView: View {
     @ObservedObject var vm: UsageViewModel
     @ObservedObject var controller: NotchIslandController
-    @State private var isHovering: Bool = false
 
     static let concaveShoulder: CGFloat = 8
     static let seamOverlap: CGFloat = 14
@@ -97,76 +96,98 @@ struct NotchIslandView: View {
     @ViewBuilder
     private var collapsedView: some View {
         let placement = controller.effectivePlacement
-        let h = max(28, controller.notchHeight)
+        let hovered = controller.isHovered
+        let h = max(28, controller.notchHeight) + (hovered ? 4 : 0)
+        let outerPad = Self.concaveShoulder + (hovered ? 5 : 0)
+        let bottomRadius: CGFloat = hovered ? 14 : 11
+
+        let fillGradient = LinearGradient(
+            stops: [
+                .init(color: .black, location: 0.0),
+                .init(color: .black, location: 0.45),
+                .init(color: hovered ? Color(red: 0.086, green: 0.098, blue: 0.137) : .black, location: 1.0),
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+
+        let hoverStroke = LinearGradient(
+            colors: [
+                Theme.claudeAccent.opacity(0.88),
+                Theme.agyAccent.opacity(0.88),
+            ],
+            startPoint: .leading,
+            endPoint: .trailing
+        )
 
         Group {
             switch placement {
             case .left:
+                let shape = NotchIslandShape(tl: Self.concaveShoulder, tr: 0, bl: bottomRadius, br: 0)
                 HStack(spacing: 0) {
-                    Spacer().frame(width: Self.concaveShoulder)
+                    Spacer().frame(width: outerPad)
                     pairedWingContent
+                        .scaleEffect(hovered ? 1.05 : 1.0)
                         .background(widthReader(key: LeftWingWidthKey.self))
                     Spacer().frame(width: Self.seamOverlap)
                 }
                 .frame(height: h)
-                .background(
-                    NotchIslandShape(tl: Self.concaveShoulder, tr: 0, bl: 11, br: 0)
-                        .fill(Color.black)
-                )
+                .background(shape.fill(fillGradient))
                 .overlay(
-                    NotchIslandShape(tl: Self.concaveShoulder, tr: 0, bl: 11, br: 0)
-                        .stroke(Color.white.opacity(isHovering ? 0.20 : 0.07), lineWidth: 0.75)
+                    shape.stroke(
+                        hovered ? AnyShapeStyle(hoverStroke) : AnyShapeStyle(Color.white.opacity(0.08)),
+                        lineWidth: hovered ? 1.25 : 0.75
+                    )
                 )
+                .shadow(color: hovered ? Theme.agyAccent.opacity(0.30) : .clear, radius: 6, x: 0, y: 2)
 
             case .right:
+                let shape = NotchIslandShape(tl: 0, tr: Self.concaveShoulder, bl: 0, br: bottomRadius)
                 HStack(spacing: 0) {
                     Spacer().frame(width: Self.seamOverlap)
                     pairedWingContent
+                        .scaleEffect(hovered ? 1.05 : 1.0)
                         .background(widthReader(key: RightWingWidthKey.self))
-                    Spacer().frame(width: Self.concaveShoulder)
+                    Spacer().frame(width: outerPad)
                 }
                 .frame(height: h)
-                .background(
-                    NotchIslandShape(tl: 0, tr: Self.concaveShoulder, bl: 0, br: 11)
-                        .fill(Color.black)
-                )
+                .background(shape.fill(fillGradient))
                 .overlay(
-                    NotchIslandShape(tl: 0, tr: Self.concaveShoulder, bl: 0, br: 11)
-                        .stroke(Color.white.opacity(isHovering ? 0.20 : 0.07), lineWidth: 0.75)
+                    shape.stroke(
+                        hovered ? AnyShapeStyle(hoverStroke) : AnyShapeStyle(Color.white.opacity(0.08)),
+                        lineWidth: hovered ? 1.25 : 0.75
+                    )
                 )
+                .shadow(color: hovered ? Theme.agyAccent.opacity(0.30) : .clear, radius: 6, x: 0, y: 2)
 
             case .wrap, .auto:
+                let shape = NotchIslandShape(tl: Self.concaveShoulder, tr: Self.concaveShoulder, bl: bottomRadius, br: bottomRadius)
                 HStack(spacing: 0) {
-                    Spacer().frame(width: Self.concaveShoulder)
+                    Spacer().frame(width: outerPad)
                     wrapLeftWing
                         .frame(minWidth: 44)
+                        .scaleEffect(hovered ? 1.05 : 1.0)
                         .background(widthReader(key: LeftWingWidthKey.self))
                     Spacer().frame(width: controller.notchWidth)
                     wrapRightWing
                         .frame(minWidth: 44)
+                        .scaleEffect(hovered ? 1.05 : 1.0)
                         .background(widthReader(key: RightWingWidthKey.self))
-                    Spacer().frame(width: Self.concaveShoulder)
+                    Spacer().frame(width: outerPad)
                 }
                 .frame(height: h)
-                .background(
-                    NotchIslandShape(tl: Self.concaveShoulder, tr: Self.concaveShoulder, bl: 11, br: 11)
-                        .fill(Color.black)
-                )
+                .background(shape.fill(fillGradient))
                 .overlay(
-                    NotchIslandShape(tl: Self.concaveShoulder, tr: Self.concaveShoulder, bl: 11, br: 11)
-                        .stroke(Color.white.opacity(isHovering ? 0.20 : 0.07), lineWidth: 0.75)
+                    shape.stroke(
+                        hovered ? AnyShapeStyle(hoverStroke) : AnyShapeStyle(Color.white.opacity(0.08)),
+                        lineWidth: hovered ? 1.25 : 0.75
+                    )
                 )
+                .shadow(color: hovered ? Theme.agyAccent.opacity(0.30) : .clear, radius: 6, x: 0, y: 2)
             }
         }
+        .animation(.spring(response: 0.24, dampingFraction: 0.72), value: hovered)
         .contentShape(Rectangle())
-        .onHover { hovering in
-            withAnimation(.easeInOut(duration: 0.15)) {
-                isHovering = hovering
-            }
-            if hovering && vm.expandIslandOnHover && !controller.isExpanded {
-                controller.expand()
-            }
-        }
         .onTapGesture {
             controller.toggle()
         }

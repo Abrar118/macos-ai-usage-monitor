@@ -19,7 +19,28 @@ public actor AgyClient {
             throw ProcessRunnerError.binaryNotFound("agy CLI not found in ~/.local/bin, /opt/homebrew/bin, or /usr/local/bin")
         }
 
-        let result = try await ProcessRunner.run(executable: bin, arguments: ["usage", "--json"], timeoutSeconds: 20)
-        return try parseAgyUsage(from: result.stdout)
+        do {
+            let result = try await ProcessRunner.run(
+                executable: bin,
+                arguments: ["-p", "/usage", "--output-format", "json"],
+                timeoutSeconds: 20
+            )
+            return try parseAgyUsage(from: result.stdout)
+        } catch let ProcessRunnerError.failed(_, message) where Self.isArgumentMismatch(message) {
+            let fallback = try await ProcessRunner.run(
+                executable: bin,
+                arguments: ["usage", "--json"],
+                timeoutSeconds: 20
+            )
+            return try parseAgyUsage(from: fallback.stdout)
+        }
+    }
+
+    private static func isArgumentMismatch(_ message: String) -> Bool {
+        let lower = message.lowercased()
+        return lower.contains("unknown flag")
+            || lower.contains("unexpected argument")
+            || lower.contains("flag provided but not defined")
+            || lower.contains("unknown shorthand flag")
     }
 }

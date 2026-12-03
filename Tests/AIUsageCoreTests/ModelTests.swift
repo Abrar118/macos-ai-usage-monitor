@@ -127,6 +127,7 @@ final class ModelTests: XCTestCase {
         19020 1.8 359552 2700 Sl claude /Users/demo/.local/share/zed/external_agents/registry/claude-acp/v1/claude --output-format stream-json
         21000 12.4 1048576 125 Rl agy /Users/demo/.local/bin/agy --model neon
         21001 0.1 50000 1 S+ agy /Users/demo/.local/bin/agy usage --json
+        21002 0.1 50000 1 S+ agy /Users/demo/.local/bin/agy -p /usage --output-format json
         22000 0.5 20000 600 S+ rg rg claude
         """
 
@@ -191,6 +192,18 @@ final class ModelTests: XCTestCase {
             rightWidth: 90
         )
         XCTAssertEqual(wrapFrame, CGRect(x: 712, y: 1131, width: 396, height: 38))
+
+        let hoveredLeft = NotchLayoutCalculator.collapsedFrame(
+            geometry: geometry,
+            placement: .left,
+            leftWidth: 120,
+            rightWidth: 0,
+            extraHeight: 5,
+            extraOuterWidth: 6
+        )
+        XCTAssertEqual(hoveredLeft, CGRect(x: 656, y: 1126, width: 148, height: 43))
+        XCTAssertEqual(hoveredLeft.maxY, 1169)
+        XCTAssertEqual(hoveredLeft.maxX, 804)
 
         let expanded = NotchLayoutCalculator.expandedFrame(
             geometry: geometry,

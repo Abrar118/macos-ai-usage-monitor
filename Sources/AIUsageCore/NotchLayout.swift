@@ -43,30 +43,32 @@ public enum NotchLayoutCalculator {
         leftWidth: CGFloat,
         rightWidth: CGFloat,
         concaveShoulder: CGFloat = 8,
-        seamOverlap: CGFloat = 14
+        seamOverlap: CGFloat = 14,
+        extraHeight: CGFloat = 0,
+        extraOuterWidth: CGFloat = 0
     ) -> CGRect {
         let effective = placement == .auto ? .wrap : placement
-        let y = geometry.screenFrame.maxY - geometry.notchRect.height
-        let height = geometry.notchRect.height
+        let height = geometry.notchRect.height + extraHeight
+        let y = geometry.screenFrame.maxY - height
 
         switch effective {
         case .left:
             let wing = max(60, leftWidth)
-            let width = wing + concaveShoulder + seamOverlap
+            let width = wing + concaveShoulder + seamOverlap + extraOuterWidth
             let x = geometry.notchRect.minX - (width - seamOverlap)
             return CGRect(x: x, y: y, width: width, height: height)
 
         case .right:
             let wing = max(60, rightWidth)
-            let width = wing + concaveShoulder + seamOverlap
+            let width = wing + concaveShoulder + seamOverlap + extraOuterWidth
             let x = geometry.notchRect.maxX - seamOverlap
             return CGRect(x: x, y: y, width: width, height: height)
 
         case .wrap, .auto:
             let l = max(44, leftWidth)
             let r = max(44, rightWidth)
-            let width = concaveShoulder + l + geometry.notchRect.width + r + concaveShoulder
-            let x = geometry.notchRect.minX - l - concaveShoulder
+            let width = concaveShoulder + l + geometry.notchRect.width + r + concaveShoulder + extraOuterWidth * 2
+            let x = geometry.notchRect.minX - l - concaveShoulder - extraOuterWidth
             return CGRect(x: x, y: y, width: width, height: height)
         }
     }

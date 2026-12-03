@@ -16,7 +16,10 @@ struct SettingsView: View {
                 }
 
                 Toggle("Expand Island on Hover", isOn: $vm.expandIslandOnHover)
-                Toggle("Menu Bar Icon Only", isOn: $vm.menuBarIconOnly)
+                Toggle("Also Show Icon in Menu Bar", isOn: $vm.showMenuBarWhenNotchActive)
+                if vm.showMenuBarWhenNotchActive || !vm.showDynamicIsland {
+                    Toggle("Menu Bar Icon Only", isOn: $vm.menuBarIconOnly)
+                }
             }
 
             Section("Menu Bar and Display") {

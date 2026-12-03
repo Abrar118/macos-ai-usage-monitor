@@ -630,7 +630,8 @@ private func detectAgentProvider(comm: String, args: String) -> AgentProvider? {
         return .claude
     }
     if c == "agy" || bin == "agy" {
-        if args.range(of: "\\bagy\\s+usage\\b", options: .regularExpression) != nil {
+        if args.range(of: "\\bagy\\s+usage\\b", options: .regularExpression) != nil
+            || args.range(of: "\\bagy\\b.*(?:-p|--print|--prompt)\\s+/usage\\b", options: .regularExpression) != nil {
             return nil
         }
         return .agy

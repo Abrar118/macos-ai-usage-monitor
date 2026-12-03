@@ -7,9 +7,70 @@ private final class NotchPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
+private final class TrackingHostingView<Content: View>: NSHostingView<Content> {
+    var onHoverChanged: ((Bool) -> Void)?
+    private var trackingArea: NSTrackingArea?
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let trackingArea {
+            removeTrackingArea(trackingArea)
+        }
+        let area = NSTrackingArea(
+            rect: bounds,
+            options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        )
+        addTrackingArea(area)
+        self.trackingArea = area
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        super.mouseEntered(with: event)
+        onHoverChanged?(true)
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        super.mouseExited(with: event)
+        onHoverChanged?(false)
+    }
+}
+
+@MainActor
+final class SettingsWindowController {
+    private let vm: UsageViewModel
+    private var window: NSWindow?
+
+    init(vm: UsageViewModel) {
+        self.vm = vm
+    }
+
+    func show() {
+        if window == nil {
+            let hosting = NSHostingView(rootView: SettingsView(vm: vm))
+            let win = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 460, height: 520),
+                styleMask: [.titled, .closable, .miniaturizable],
+                backing: .buffered,
+                defer: false
+            )
+            win.title = "AI Usage Monitor Settings"
+            win.isReleasedWhenClosed = false
+            win.contentView = hosting
+            win.center()
+            self.window = win
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        window?.makeKeyAndOrderFront(nil)
+    }
+}
+
 @MainActor
 final class NotchIslandController: ObservableObject {
     @Published private(set) var isExpanded: Bool = false
+    @Published private(set) var isHovered: Bool = false
+    @Published private(set) var isNotchActive: Bool = false
     @Published private(set) var effectivePlacement: NotchPlacement = .wrap
     @Published private(set) var notchWidth: CGFloat = 210
     @Published private(set) var notchHeight: CGFloat = 38
@@ -21,12 +82,14 @@ final class NotchIslandController: ObservableObject {
 
     private var started: Bool = false
     private var panel: NotchPanel?
-    private var hostingView: NSHostingView<AnyView>?
+    private var hostingView: TrackingHostingView<AnyView>?
     private var currentGeometry: NotchGeometry?
     private var leftWingWidth: CGFloat = 68
     private var rightWingWidth: CGFloat = 84
     private var expandedContentHeight: CGFloat = 460
     private var collapseWorkItem: DispatchWorkItem?
+    private var hoverShrinkWorkItem: DispatchWorkItem?
+    private var hoverExpandWorkItem: DispatchWorkItem?
 
     private var globalMouseMonitor: Any?
     private var localMouseMonitor: Any?
@@ -76,6 +139,13 @@ final class NotchIslandController: ObservableObject {
 
     func expand() {
         guard vm.showDynamicIsland, let geometry = currentGeometry else { return }
+        hoverExpandWorkItem?.cancel()
+        hoverExpandWorkItem = nil
+        hoverShrinkWorkItem?.cancel()
+        hoverShrinkWorkItem = nil
+        isHovered = false
+        NSCursor.arrow.set()
+
         let target = NotchLayoutCalculator.expandedFrame(
             geometry: geometry,
             contentWidth: NotchIslandView.expandedContentWidth,
@@ -108,6 +178,8 @@ final class NotchIslandController: ObservableObject {
 
     func collapse() {
         removeDismissMonitors()
+        hoverExpandWorkItem?.cancel()
+        hoverExpandWorkItem = nil
         guard isExpanded else { return }
 
         withAnimation(.spring(response: 0.26, dampingFraction: 0.86)) {
@@ -122,6 +194,40 @@ final class NotchIslandController: ObservableObject {
         }
         collapseWorkItem = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.26, execute: work)
+    }
+
+    private func handleHoverChanged(_ hovering: Bool) {
+        guard !isExpanded else { return }
+
+        hoverShrinkWorkItem?.cancel()
+        hoverShrinkWorkItem = nil
+        hoverExpandWorkItem?.cancel()
+        hoverExpandWorkItem = nil
+
+        withAnimation(.spring(response: 0.24, dampingFraction: 0.72)) {
+            isHovered = hovering
+        }
+
+        if hovering {
+            NSCursor.pointingHand.set()
+            updatePanelFrameIfNeeded()
+            if vm.expandIslandOnHover {
+                let expandWork = DispatchWorkItem { [weak self] in
+                    guard let self, self.isHovered, !self.isExpanded else { return }
+                    self.expand()
+                }
+                hoverExpandWorkItem = expandWork
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.18, execute: expandWork)
+            }
+        } else {
+            NSCursor.arrow.set()
+            let shrinkWork = DispatchWorkItem { [weak self] in
+                guard let self, !self.isHovered, !self.isExpanded else { return }
+                self.updatePanelFrameIfNeeded()
+            }
+            hoverShrinkWorkItem = shrinkWork
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.22, execute: shrinkWork)
+        }
     }
 
     private func setupObservers() {
@@ -219,12 +325,15 @@ final class NotchIslandController: ObservableObject {
     private func refreshDisplayAndPlacement() {
         guard vm.showDynamicIsland, let geometry = detectBuiltInNotchGeometry() else {
             currentGeometry = nil
+            if isNotchActive { isNotchActive = false }
+            if isHovered { isHovered = false }
             if isExpanded { collapse() }
             panel?.orderOut(nil)
             return
         }
 
         currentGeometry = geometry
+        if !isNotchActive { isNotchActive = true }
         notchWidth = geometry.notchRect.width
         notchHeight = geometry.notchRect.height
 
@@ -252,13 +361,17 @@ final class NotchIslandController: ObservableObject {
                 shadowMargin: NotchIslandView.shadowMargin
             )
         }
+        let extraH: CGFloat = isHovered ? 5 : 0
+        let extraW: CGFloat = isHovered ? 6 : 0
         return NotchLayoutCalculator.collapsedFrame(
             geometry: geometry,
             placement: effectivePlacement,
             leftWidth: leftWingWidth,
             rightWidth: rightWingWidth,
             concaveShoulder: NotchIslandView.concaveShoulder,
-            seamOverlap: NotchIslandView.seamOverlap
+            seamOverlap: NotchIslandView.seamOverlap,
+            extraHeight: extraH,
+            extraOuterWidth: extraW
         )
     }
 
@@ -305,9 +418,14 @@ final class NotchIslandController: ObservableObject {
                 }
             }
 
-        let host = NSHostingView(rootView: AnyView(rootView))
+        let host = TrackingHostingView(rootView: AnyView(rootView))
         host.sizingOptions = []
         host.translatesAutoresizingMaskIntoConstraints = true
+        host.onHoverChanged = { [weak self] hovering in
+            DispatchQueue.main.async { [weak self] in
+                self?.handleHoverChanged(hovering)
+            }
+        }
         p.contentView = host
         self.panel = p
         self.hostingView = host
