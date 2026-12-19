@@ -8,6 +8,10 @@ Native SwiftUI menu bar and Dynamic Island app (`AIUsageMonitor.app`) matching t
 - **Menu Bar Icon:** Keeps a compact status-ring icon in the menu bar (with an option in Settings to switch back to the full text/ring strip).
 - **Claude, AGY & Agents:** Live quota rings, reset countdowns, pace markers, and active agent detection.
 
+<img width="615" height="45" alt="Screenshot 2026-12-04 at 1 03 22 AM" src="https://github.com/user-attachments/assets/1c93d3f1-6111-466a-9f45-98a1ce0362f2" />
+
+<img width="386" height="498" alt="Screenshot 2026-12-04 at 1 04 27 AM" src="https://github.com/user-attachments/assets/49d665e4-55ca-4853-8981-f9e020a39c99" />
+
 ## Requirements
 
 - macOS 14 (Sonoma) or newer
